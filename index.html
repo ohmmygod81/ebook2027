@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="치트키 27 전자책">
+<meta name="theme-color" content="#FCFAF7">
+<title>2027 전기기사 필기 치트키 · 전자책 + 회독 기출</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<header class="bar">
+  <button class="icon-btn" id="tocBtn" aria-label="목차">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+  </button>
+  <div class="bar-title">
+    <span class="kick">2027 개정판</span>
+    <h1 id="barTitle">전기기사 필기 치트키</h1>
+  </div>
+  <button class="icon-btn" id="wrongBtn" aria-label="오답노트">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 4h11l3 3v13H5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.5 9.5h7M8.5 13h7M8.5 16.5h4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+  </button>
+</header>
+
+<div class="progressbar" id="cacheBar" hidden><i id="cacheFill"></i></div>
+
+<main id="stage"></main>
+
+<nav class="pager" id="pager" hidden>
+  <button id="prevBtn" class="pg prev" aria-label="이전">‹</button>
+  <div class="pgmid">
+    <span id="pgLabel">9 / 360</span>
+    <span id="pgMeta" class="pgmeta"></span>
+  </div>
+  <button id="nextBtn" class="pg next" aria-label="다음">›</button>
+</nav>
+
+<!-- 목차 서랍 -->
+<div id="drawer" class="drawer" hidden>
+  <div class="drawer-scrim" data-close></div>
+  <aside class="drawer-panel" role="dialog" aria-label="목차">
+    <div class="dr-head">
+      <b>목차</b>
+      <button class="icon-btn" id="drClose" aria-label="닫기">✕</button>
+    </div>
+    <div class="dr-body" id="drBody"></div>
+  </aside>
+</div>
+
+<!-- PDF 첫 등록 -->
+<div id="setup" class="setup" hidden>
+  <div class="setup-card">
+    <div class="sc-kick">2027 개정판 · 360쪽</div>
+    <h2 class="sc-title">전자책을 한 번만<br>연결해 주세요</h2>
+    <p class="sc-body">가지고 계신 <b>치트키 27년 개정판 PDF</b>를 이 기기에서 한 번 고르면,
+      앱이 360쪽을 미리 이미지로 바꿔 기기에 저장합니다. 그 다음부터는 인터넷 없이도
+      책장을 넘기듯 바로 열립니다.</p>
+    <ul class="sc-list">
+      <li>PDF 파일은 <b>이 기기 안에만</b> 저장됩니다. 서버로 올리지 않습니다.</li>
+      <li>첫 변환은 360쪽 기준 3~6분, 진행률이 보이고 그 사이에도 읽을 수 있습니다.</li>
+      <li>브라우저 데이터를 지우면 다시 연결해야 합니다.</li>
+    </ul>
+    <label class="sc-pick">
+      <input type="file" id="pdfInput" accept="application/pdf,.pdf">
+      <span>PDF 파일 고르기</span>
+    </label>
+    <button class="setup-close" id="setupClose" hidden aria-label="닫기">✕</button>
+    <p class="sc-note" id="setupNote">파일은 아이폰·아이패드의 ‘파일’ 앱에서 고를 수 있습니다.</p>
+  </div>
+</div>
+
+<footer class="foot" id="foot" hidden>
+  <span>기출 743문제 · 이론 360쪽</span>
+  <span id="syncState">기기에 저장됨</span>
+</footer>
+
+<script src="pdfjs.min.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

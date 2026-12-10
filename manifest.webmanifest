@@ -1,0 +1,17 @@
+{
+  "name": "2027 전기기사 필기 치트키 · 전자책 + 회독 기출",
+  "short_name": "치트키 27",
+  "description": "27년 개정판 이론 360쪽과 기출 743문제를 한 권처럼 읽는 전자책",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#FCFAF7",
+  "theme_color": "#FCFAF7",
+  "lang": "ko",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

@@ -1,0 +1,927 @@
+/* 2027 전기기사 필기 치트키 · 전자책 + 회독 기출
+   - 이론: 사용자가 고른 27년 개정판 PDF를 기기(IndexedDB)에 이미지로 캐싱해 표시
+   - 기출: CheatKey(이론) 끝 → 바로 그 기출 (743문제)
+   - 회독: 5싸이클 ✓/✕, 싸이클 선택, 오답 필터 */
+'use strict';
+
+const SYURL = 'https://hoho-a270e-default-rtdb.firebaseio.com/ebook2027_sync_v1/choi_ebook.json';
+const LSKEY = 'ebook2027.v3';
+const TARGET_W = 1400;
+const JPEG_Q = 0.82;
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const pad2 = n => String(n).padStart(2, '0');
+const pad3 = n => String(n).padStart(3, '0');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const escapeHtml = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/* ───────────────────────── 상태 ───────────────────────── */
+const S = {
+  view: 'lib',
+  unit: 0,
+  q: {},            // id -> {c:[5], sel, seen, ts}
+  stars: {},
+  theme: 'paper',
+  fontScale: 1,
+  cycle: 1,         // 현재 학습 싸이클 1..5
+  filters: {},
+  lastPage: 1,
+  returnTo: null
+};
+let spined = [];
+let syncTimer = null;
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(LSKEY);
+    if (!raw) return;
+    const o = JSON.parse(raw);
+    Object.assign(S, o.state || {});
+  } catch (e) { console.warn('state load', e); }
+}
+function saveState(sync = true) {
+  try {
+    localStorage.setItem(LSKEY, JSON.stringify({
+      state: { q: S.q, stars: S.stars, theme: S.theme, fontScale: S.fontScale,
+        cycle: S.cycle, filters: S.filters, unit: S.unit, lastPage: S.lastPage }
+    }));
+  } catch (e) { console.warn('save', e); }
+  if (sync) scheduleSync();
+}
+function scheduleSync() { if (syncTimer) clearTimeout(syncTimer); syncTimer = setTimeout(syncPut, 1200); }
+async function syncPut() {
+  try {
+    const r = await fetch(SYURL, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ q: S.q, stars: S.stars, unit: S.unit, lastPage: S.lastPage, cycle: S.cycle, at: Date.now() }) });
+    const el = $('#syncState');
+    if (el) el.textContent = r.ok ? '아이폰·아이패드 동기화됨' : '기기에만 저장됨';
+  } catch (e) { /* offline */ }
+}
+async function syncPull() {
+  try {
+    const r = await fetch(SYURL, { cache: 'no-store' });
+    if (!r.ok) return;
+    const o = await r.json(); if (!o) return;
+    let merged = 0;
+    for (const id in (o.q || {})) {
+      const a = S.q[id], b = o.q[id];
+      if (!b) continue;
+      if (!a || (b.ts || 0) > (a.ts || 0)) { S.q[id] = b; merged++; }
+    }
+    if (o.stars) for (const k in o.stars) if (o.stars[k]) S.stars[k] = 1;
+    if (merged) { saveState(false); if (S.view === 'read' || S.view === 'wrong') render(); }
+    const el = $('#syncState'); if (el) el.textContent = '아이폰·아이패드 동기화됨';
+  } catch (e) { /* offline */ }
+}
+
+/* ─────────────────────── IndexedDB ─────────────────────── */
+const DB = (() => {
+  let dbp = null;
+  const open = () => {
+    if (dbp) return dbp;
+    dbp = new Promise((res, rej) => {
+      const rq = indexedDB.open('ebook2027', 1);
+      rq.onupgradeneeded = () => {
+        const db = rq.result;
+        if (!db.objectStoreNames.contains('pages')) db.createObjectStore('pages', { keyPath: 'page' });
+        if (!db.objectStoreNames.contains('files')) db.createObjectStore('files');
+        if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta');
+      };
+      rq.onsuccess = () => res(rq.result);
+      rq.onerror = () => rej(rq.error);
+    });
+    return dbp;
+  };
+  const store = async (s, m) => (await open()).transaction(s, m).objectStore(s);
+  const wrap = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  return {
+    get: async (s, k) => wrap((await store(s, 'readonly')).get(k)),
+    put: async (s, v, k) => wrap((await store(s, 'readwrite')).put(v, k)),
+    keys: async s => wrap((await store(s, 'readonly')).getAllKeys()),
+    clear: async s => wrap((await store(s, 'readwrite')).clear()),
+    count: async s => wrap((await store(s, 'readonly')).count())
+  };
+})();
+
+/* ─────────────────────── PDF 캐시 파이프라인 ─────────────────────── */
+const PDFX = {
+  mem: new Map(), urls: new Map(), done: new Set(), total: 360
+};
+let pdfDoc = null, pdfLoading = false;
+
+async function openPdfFromBuffer(buf) {
+  pdfDoc = await pdfjsLib.getDocument({ data: buf, isEvalSupported: false }).promise;
+  return pdfDoc;
+}
+async function ensurePdfDoc() {
+  if (pdfDoc) return pdfDoc;
+  if (pdfLoading) { while (pdfLoading) await sleep(120); return pdfDoc; }
+  pdfLoading = true;
+  try {
+    const buf = await DB.get('files', 'pdf');
+    if (!buf) return null;
+    return await openPdfFromBuffer(buf);
+  } catch (e) { console.warn('open pdf', e); return null; }
+  finally { pdfLoading = false; }
+}
+
+let renderCanvas = null;
+async function renderPageBlob(n) {
+  const doc = await ensurePdfDoc();
+  if (!doc) throw new Error('no pdf');
+  const page = await doc.getPage(n);
+  const base = page.getViewport({ scale: 1 });
+  const scale = Math.min(2.8, TARGET_W / base.width);
+  const vp = page.getViewport({ scale });
+  if (!renderCanvas) renderCanvas = document.createElement('canvas');
+  const c = renderCanvas;
+  c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+  const ctx = c.getContext('2d', { alpha: false, willReadFrequently: true });
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+  await page.render({ canvasContext: ctx, viewport: vp, intent: 'display' }).promise;
+  let blob = await new Promise(res => c.toBlob(res, 'image/webp', 0.86));
+  if (!blob || blob.type !== 'image/webp') blob = await new Promise(res => c.toBlob(res, 'image/jpeg', JPEG_Q));
+  page.cleanup();
+  try { await DB.put('pages', { page: n, blob, w: c.width, h: c.height, ts: Date.now() }); }
+  catch (e) { console.warn('idb quota', e); }
+  PDFX.done.add(n);
+  return blob;
+}
+function memUrl(n, blob) {
+  if (PDFX.urls.has(n)) return PDFX.urls.get(n);
+  const u = URL.createObjectURL(blob);
+  PDFX.urls.set(n, u);
+  if (PDFX.urls.size > 24) {
+    const k = PDFX.urls.keys().next().value;
+    URL.revokeObjectURL(PDFX.urls.get(k)); PDFX.urls.delete(k);
+  }
+  return u;
+}
+async function getBlobCached(n) {
+  if (PDFX.mem.has(n)) return PDFX.mem.get(n);
+  const rec = await DB.get('pages', n);
+  if (rec && rec.blob) { PDFX.mem.set(n, rec.blob); return rec.blob; }
+  return null;
+}
+
+const Q = { running: false, cur: 1 };
+function queueCurrent(n) { Q.cur = n; startLoop(); }
+function pickNext() {
+  if (!pdfDoc) return null;
+  const n = Q.cur || 1;
+  if (!PDFX.done.has(n)) return n;
+  for (let i = 1; i <= 12; i++) { const k = n + i; if (k <= pdfDoc.numPages && !PDFX.done.has(k)) return k; }
+  for (let i = 1; i <= pdfDoc.numPages; i++) if (!PDFX.done.has(i)) return i;
+  return null;
+}
+async function startLoop() {
+  if (Q.running || !pdfDoc) return;
+  Q.running = true; updateCacheBar();
+  try {
+    let guard = 0;
+    while (guard++ < 3000) {
+      const next = pickNext();
+      if (!next) break;
+      try {
+        const blob = await renderPageBlob(next);
+        PDFX.mem.set(next, blob);
+        const it = spined[S.unit];
+        if (S.view === 'read' && it && it.t === 'page' && it.p === next) showPageImage(next, blob);
+        updateCacheBar();
+      } catch (e) { console.warn('render fail', next, e); await sleep(150); }
+      await sleep(4);
+      if (document.visibilityState === 'hidden') await sleep(800);
+    }
+  } finally { Q.running = false; updateCacheBar(); }
+}
+function updateCacheBar() {
+  const bar = $('#cacheBar'), fill = $('#cacheFill');
+  if (!bar) return;
+  if (!pdfDoc) { bar.hidden = true; return; }
+  const total = pdfDoc.numPages, done = PDFX.done.size;
+  bar.hidden = (done >= total) && !Q.running;
+  fill.style.width = (done / total * 100).toFixed(1) + '%';
+  const meta = $('#pgMeta');
+  if (meta && S.view === 'read' && spined[S.unit] && spined[S.unit].t === 'page') {
+    meta.textContent = `책 ${spined[S.unit].p}쪽 · 준비 ${done}/${total}`;
+  }
+}
+
+/* ─────────────────────── 데이터 인덱스 ─────────────────────── */
+const DATA = window.EBOOK;
+const SUBJ_NAME = {};
+const PART_OF_PAGE = {};   // page -> {subj, part, ch, chTitle, partTitle}
+const PART = {};           // "subj#no" -> part object (with questions)
+const QALL = [];
+const STAT = { questions: 0, keys: 0 };
+
+DATA.subjects.forEach(s => {
+  SUBJ_NAME[s.key] = s.name;
+  s.parts.forEach(p => {
+    PART[`${s.key}#${p.no}`] = p;
+    STAT.questions += p.count;
+    STAT.keys += p.keys.length;
+    p.questions.forEach(q => { q._subj = s.key; q._partNo = p.no; q._ch = p.ch; QALL.push(q); });
+    for (let pg = p.start; pg <= p.end; pg++) PART_OF_PAGE[pg] = { subj: s.key, part: p.no, ch: p.ch, chTitle: p.chTitle, partTitle: p.title };
+  });
+});
+
+function buildSpine() {
+  spined = [];
+  const last = Math.max(...Object.keys(PART_OF_PAGE).map(Number), 360);
+  for (let p = 1; p <= last; p++) {
+    spined.push({ t: 'page', p });
+    const info = PART_OF_PAGE[p];
+    if (info) {
+      const pt = PART[`${info.subj}#${info.part}`];
+      if (pt && pt.end === p && pt.questions.length) spined.push({ t: 'quiz', subj: info.subj, part: info.part });
+    }
+  }
+}
+const unitOfPage = p => spined.findIndex(u => u.t === 'page' && u.p === p);
+const unitOfQuiz = (sk, pn) => spined.findIndex(u => u.t === 'quiz' && u.subj === sk && u.part === pn);
+
+function qStat(q) {
+  const r = S.q[q.id];
+  if (!r) return { seen: 0, ok: 0, no: 0, c: [0, 0, 0, 0, 0] };
+  return { seen: r.seen, ok: r.c.filter(v => v === 1).length, no: r.c.filter(v => v === 2).length, c: r.c };
+}
+function partStat(sk, pn) {
+  const p = PART[`${sk}#${pn}`];
+  let seen = 0, no = 0;
+  p.questions.forEach(q => { const s = qStat(q); if (s.seen) seen++; if (s.no) no++; });
+  return { total: p.questions.length, seen, no };
+}
+function subjStat(sk) {
+  const s = DATA.subjects.find(x => x.key === sk);
+  let t = 0, seen = 0, no = 0;
+  s.parts.forEach(p => { const st = partStat(sk, p.no); t += st.total; seen += st.seen; no += st.no; });
+  return { total: t, seen, no, pct: t ? Math.round(seen / t * 100) : 0 };
+}
+function overall() {
+  let t = 0, seen = 0, no = 0;
+  DATA.subjects.forEach(s => { const st = subjStat(s.key); t += st.total; seen += st.seen; no += st.no; });
+  return { total: t, seen, no };
+}
+
+/* ─────────────────────── 렌더 ─────────────────────── */
+function render() {
+  document.documentElement.className = S.theme === 'dark' ? 'dark' : '';
+  document.documentElement.style.setProperty('--qfs', S.fontScale);
+  $('#setup').hidden = !(!hasPdfCache || setupRequested);
+  const sc = $('#setupClose'); if (sc) sc.hidden = !hasPdfCache;
+  $('#pager').hidden = S.view !== 'read';
+  $('#foot').hidden = S.view !== 'lib';
+  const stage = $('#stage');
+  stage.className = '';
+  if (S.view === 'lib') stage.innerHTML = viewLib();
+  else if (S.view === 'read') stage.innerHTML = viewRead();
+  else if (S.view === 'wrong') stage.innerHTML = viewWrong();
+  else if (S.view === 'set') stage.innerHTML = viewSet();
+  afterRender();
+  window.scrollTo(0, 0);
+}
+
+let hasPdfCache = false, setupRequested = false;
+
+/* ── 서재 ── */
+function viewLib() {
+  const o = overall();
+  const it = spined[clamp(S.unit, 0, spined.length - 1)];
+  let where = '1쪽부터';
+  if (it && it.t === 'page') {
+    const m = PART_OF_PAGE[it.p];
+    where = m ? `${SUBJ_NAME[m.subj]} · ${m.partTitle} · ${it.p}쪽` : `${it.p}쪽`;
+  } else if (it && it.t === 'quiz') {
+    const p = PART[`${it.subj}#${it.part}`];
+    where = `${SUBJ_NAME[it.subj]} · PART ${pad2(p.no)} ${p.title} · 기출`;
+  }
+  const subs = DATA.subjects.map(s => {
+    const st = subjStat(s.key);
+    const keys = s.parts.reduce((a, p) => a + p.keys.length, 0);
+    return `<button class="subj-card" data-subj="${s.key}">
+      <div class="subj-top">
+        <span class="subj-no">${s.name.slice(0, 2)}</span>
+        <span class="subj-name">${s.name}</span>
+        <span class="subj-pct">${st.seen}/${st.total}${st.no ? ` · ✕${st.no}` : ''}</span>
+      </div>
+      <div class="mini-bar"><i style="width:${st.pct}%"></i></div>
+      <div class="subj-meta">CheatKey ${keys} · 기출 ${st.total}문제</div>
+    </button>`;
+  }).join('');
+  return `<div class="lib">
+    <div class="lib-hero">
+      <div class="lib-kick">2027 개정판 · 전기기사 필기</div>
+      <h2 class="lib-title">치트키<br>전자책 + 회독 기출</h2>
+      <p class="lib-sub">이론 360쪽 · CheatKey ${STAT.keys}개 · 기출 ${o.total}문제</p>
+      <div class="lib-stats">
+        <div><b>${o.total}</b><span>기출 문제</span></div>
+        <div><b>${o.seen}</b><span>푼 문제</span></div>
+        <div><b>${o.no}</b><span>틀린 문제</span></div>
+      </div>
+      <div class="btnrow">
+        <button class="btn primary" id="resumeBtn">이어서 읽기</button>
+        <button class="btn" id="tocBtn2">목차</button>
+      </div>
+      <p class="lib-sub" style="margin-top:10px;font-size:12px">${escapeHtml(where)}</p>
+    </div>
+
+    <div class="sec-h"><b>과목</b><span class="rule"></span></div>
+    ${subs}
+
+    <div class="sec-h"><b>저장 상태</b><span class="rule"></span></div>
+    <div class="subj-card" style="cursor:default">
+      <div class="subj-top"><span class="subj-name" style="font-size:15px">PDF 페이지 이미지</span>
+        <span class="subj-pct">${PDFX.done.size}/${PDFX.total}</span></div>
+      <div class="mini-bar"><i style="width:${(PDFX.done.size / PDFX.total * 100).toFixed(1)}%"></i></div>
+      <p class="lib-sub" style="margin:8px 0 0;font-size:12px">${hasPdfCache ? '이 기기에 저장됨 · 인터넷 없이 열립니다' : 'PDF를 연결하면 이론이 열립니다'}</p>
+      <div class="btnrow">
+        <button class="btn sm" id="reconnectBtn">PDF 다시 연결</button>
+        <button class="btn sm" id="setBtn">설정</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+/* ── 읽기 ── */
+function viewRead() {
+  const it = spined[clamp(S.unit, 0, spined.length - 1)];
+  if (!it) return `<div class="lib"><p class="lib-sub">책을 준비하고 있어요.</p></div>`;
+  return it.t === 'page' ? viewPage(it) : viewQuiz(it);
+}
+
+function viewPage(it) {
+  const m = PART_OF_PAGE[it.p];
+  const head = m ? `<div class="unit-head">
+      <span class="tag">${escapeHtml(SUBJ_NAME[m.subj])}</span>
+      <span class="t">${escapeHtml(m.partTitle)}</span>
+      <span class="n">${it.p}쪽</span>
+    </div>` : '';
+  const vert = m ? `<div class="sideflag">${escapeHtml(SUBJ_NAME[m.subj].split('').join(' '))}</div>` : '';
+  const back = S.returnTo != null ? `<button class="backchip" id="backChip">← 기출로 돌아가기</button>` : '';
+  return `${head}
+  <div class="sheet">
+    <div class="pagewrap" id="pw">
+      <div class="loading" id="pgLoading"><div class="spin"></div><span>${it.p}쪽 불러오는 중…</span></div>
+      <img id="pgImg" alt="${it.p}쪽" hidden>
+      ${vert}
+    </div>
+  </div>
+  ${back}`;
+}
+
+function viewQuiz(it) {
+  const sp = DATA.subjects.find(x => x.key === it.subj);
+  const p = PART[`${it.subj}#${it.part}`];
+  const keyLabel = pLabel(p);
+  const f = S.filters[`${it.subj}#${it.part}`] || 'all';
+  const counts = filterCounts(p);
+  const chips = [
+    ['all', '전체', counts.all],
+    ['wrong', '✕ 틀린 문제만', counts.wrong],
+    ['todo', `이번 싸이클 미풀이`, counts.todo]
+  ].concat([0, 1, 2, 3, 4].map(i => ['c' + (i + 1), `${i + 1}싸이클 ✕`, counts.cyc[i]]))
+    .map(([id, label, n]) => `<button class="fchip${f === id ? ' on' : ''}" data-f="${id}">${label}<span class="badge">${n}</span></button>`).join('');
+  const cycSeg = [1, 2, 3, 4, 5].map(i => `<button data-cy="${i}" class="${S.cycle === i ? 'on' : ''}">${i}싸이클</button>`).join('');
+  return `<div class="quiz-sec">
+    <div class="quiz-hd">
+      <span class="kh">기출</span>
+      <h2>PART ${pad2(p.no)} · ${escapeHtml(p.title)}</h2>
+      <span class="cnt">${p.questions.length}문제</span>
+    </div>
+    <div class="quiz-sub">
+      ${escapeHtml(sp.name)} · ${escapeHtml(p.chTitle)} · ${escapeHtml(keyLabel)}
+      <button class="hbtn" data-theory="${p.start}">이론 보기 p.${p.start}</button>
+    </div>
+    <div class="cyclebar">
+      <span class="cbl">학습 싸이클</span>
+      <div class="seg cycseg">${cycSeg}</div>
+    </div>
+    <div class="filters" id="qFilters">${chips}</div>
+    <div id="qlist"></div>
+  </div>`;
+}
+
+function pLabel(p) {
+  if (!p.keys.length) return '이론';
+  if (p.keys.length === 1) return `CheatKey ${p.keys[0].no} ${p.keys[0].title}`;
+  const a = p.keys[0].no, b = p.keys[p.keys.length - 1].no;
+  return `CheatKey ${a}–${b}`;
+}
+
+function filterCounts(p) {
+  const cl = S.cycle - 1;
+  const c = { all: p.questions.length, wrong: 0, todo: 0, cyc: [0, 0, 0, 0, 0] };
+  p.questions.forEach(q => {
+    const r = S.q[q.id];
+    if (!r) { c.todo++; return; }
+    if (r.c.some(v => v === 2)) c.wrong++;
+    if (!r.seen) c.todo++;
+    if (!r.c[cl]) c.todo++;
+    r.c.forEach((v, i) => { if (v === 2) c.cyc[i]++; });
+  });
+  return c;
+}
+function matchFilter(q, f, p) {
+  const r = S.q[q.id];
+  const cl = S.cycle - 1;
+  if (f === 'all') return true;
+  if (f === 'todo') return !r || !r.seen || !r.c[cl];
+  if (f === 'wrong') return !!r && r.c.some(v => v === 2);
+  if (f.startsWith('c')) return !!r && r.c[parseInt(f.slice(1), 10) - 1] === 2;
+  return true;
+}
+
+function qCard(q, idx, opts) {
+  const r = S.q[q.id] || { c: [0, 0, 0, 0, 0], sel: 0, seen: 0 };
+  const num = pad3(idx + 1);
+  const cyc = r.c.map((v, i) => {
+    const cls = v === 2 ? 'no' : '';
+    const txt = v === 1 ? '✓' : (v === 2 ? '✕' : '');
+    return `<button data-cyc="${i + 1}" class="${cls}${v ? ' on' : ''}" aria-label="${i + 1}싸이클">${txt}</button>`;
+  }).join('');
+  const cycLabels = r.c.map((_, i) => `<span>${i + 1}싸이클</span>`).join('');
+  const choices = q.choices.map((c, i) => {
+    const isSel = r.sel === i + 1, isAns = q.ans === i + 1;
+    let cls = '';
+    if (r.seen && isAns) cls = 'correct';
+    else if (r.seen && isSel) cls = 'wrong';
+    return `<li data-ch="${i + 1}" class="${cls}"><span class="no">${'①②③④'[i]}</span><span class="tx">${c}</span></li>`;
+  }).join('');
+  const sol = q.sol || {};
+  const steps = (sol.steps || []).map(st => `<div class="step">${st}</div>`).join('');
+  const point = (sol.point || []).map(x => `<div class="point">${x}</div>`).join('');
+  const vid = q.video || sol.video;
+  const verdict = !r.seen ? '' : `<span class="verdict ${r.sel === q.ans ? 'ok' : 'no'}">${r.sel === q.ans ? '정답' : '오답'}</span>`;
+  const dv = opts && opts.derived ? `<div class="qtagline">${escapeHtml(SUBJ_NAME[q._subj])} · PART ${pad2(q._partNo)} · ${escapeHtml(q.partTitle)}</div>` : '';
+  return `<article class="qcard${r.seen ? ' answered' : ''}" id="q-${q.id}" data-qid="${q.id}" data-part="${q._subj}#${q._partNo}">
+    <div class="qhead">
+      <div class="qno">${num.slice(0, -1)}<em>${num.slice(-1)}</em></div>
+      <div class="mid">
+        <div class="src">${escapeHtml(q.tag || '')}</div>
+        ${dv}
+      </div>
+      <div class="hd-check">
+        <div class="lab">회독</div>
+        <div class="cyc">${cyc}</div>
+        <div class="cyc-labels">${cycLabels}</div>
+      </div>
+    </div>
+    <div class="qtext">${q.q}</div>
+    ${q.fig ? '<figure class="figwrap">' + q.fig + '</figure>' : ''}
+    <ul class="chs">${choices}</ul>
+    <div class="actrow">
+      <button class="hintbtn" data-hint="1" aria-expanded="false">접근법</button>
+      <button class="solbtn" data-sol="1" aria-expanded="false"><span>풀이</span><span>▾</span></button>
+      ${vid ? `<a class="vbtn" href="${vid}" target="_blank" rel="noopener">▶ 영상</a>` : ''}
+      <button class="star${S.stars[q.id] ? ' on' : ''}" data-star="1" aria-label="별표">${S.stars[q.id] ? '★' : '☆'}</button>
+      ${verdict}
+    </div>
+    <div class="approach" hidden>
+      <span class="lb">접근법</span>
+      <span>${q.approach || escapeHtml(q.tag || '')}${q.approach ? '' : ' — 이 유형은 '}<b>${escapeHtml(q.tag || '')}</b>${q.approach ? '' : ' 문제예요. 관련 공식을 떠올린 뒤 보기를 비교해 보세요.'}</span>
+    </div>
+    <div class="sol" hidden>
+      <div class="ansbar"><span class="al">정답</span><span class="an">${'①②③④'[q.ans - 1] || ''}</span><span class="av">${sol.ans || ''}</span></div>
+      ${steps}
+      ${point}
+      ${vid ? `<a class="vlink" href="${vid}" target="_blank" rel="noopener">▶ 영상 해설 바로가기</a>` : ''}
+    </div>
+    <div class="qfoot">
+      <button class="hbtn" data-theory="${PART[`${q._subj}#${q._partNo}`].start}">이론 ${PART[`${q._subj}#${q._partNo}`].start}쪽</button>
+      <button class="hbtn" data-quiz="${q._subj}#${q._partNo}">이 PART 기출 전체</button>
+    </div>
+  </article>`;
+}
+
+/* ── 오답노트 ── */
+function viewWrong() {
+  const f = S.filters['__wrong'] || 'wrong';
+  const cyc = f.startsWith('c') ? parseInt(f.slice(1), 10) : 0;
+  const picked = QALL.filter(q => {
+    const r = S.q[q.id];
+    if (f === 'todo') return !r || !r.seen || !r.c[S.cycle - 1];
+    if (f === 'all') return true;
+    if (cyc) return r && r.c[cyc - 1] === 2;
+    return r && r.c.some(v => v === 2);
+  });
+  const chips = [['wrong', '✕ 틀린 문제'], ['todo', '이번 싸이클 미풀이']]
+    .concat([0, 1, 2, 3, 4].map(i => ['c' + (i + 1), `${i + 1}싸이클 ✕`]))
+    .map(([id, label]) => `<button class="fchip${f === id ? ' on' : ''}" data-wf="${id}">${label}</button>`).join('');
+  let body = '';
+  if (!picked.length) {
+    body = `<div class="quiz-empty">${f === 'wrong' ? '아직 틀린 문제가 없어요.' : '모두 풀었어요.'}</div>`;
+  } else {
+    DATA.subjects.forEach(s => {
+      const rows = picked.filter(q => q._subj === s.key);
+      if (!rows.length) return;
+      body += `<div class="sec-h"><b>${escapeHtml(s.name)}</b><span class="rule"></span><span class="subj-pct">${rows.length}</span></div>`;
+      s.parts.forEach(p => {
+        const qs = rows.filter(q => q._partNo === p.no);
+        if (!qs.length) return;
+        body += `<div class="pbar"><span>PART ${pad2(p.no)}</span> ${escapeHtml(p.title)}<em>${qs.length}</em></div>`;
+        qs.forEach(q => { body += qCard(q, p.questions.indexOf(q), { derived: true }); });
+      });
+    });
+  }
+  return `<div class="quiz-sec">
+    <div class="quiz-hd"><span class="kh">오답</span><h2>오답노트</h2><span class="cnt">${picked.length}문제</span></div>
+    <div class="quiz-sub">틀린 문제만 모아 책처럼 이어서 풀 수 있어요.</div>
+    <div class="filters">${chips}</div>
+    ${body}
+  </div>`;
+}
+
+/* ── 설정 ── */
+function viewSet() {
+  const t = S.theme === 'dark' ? 'dark' : 'paper';
+  return `<div class="sheet-card">
+    <div class="quiz-hd"><span class="kh">설정</span><h2>읽기 설정</h2></div>
+    <div class="set-row"><b>화면</b>
+      <span class="seg" id="themeSeg">
+        <button data-t="paper" class="${t === 'paper' ? 'on' : ''}">종이</button>
+        <button data-t="dark" class="${t === 'dark' ? 'on' : ''}">다크</button>
+      </span></div>
+    <div class="set-row"><b>기출 글씨</b>
+      <span class="seg" id="fsSeg">
+        <button data-f="1" class="${S.fontScale == 1 ? 'on' : ''}">보통</button>
+        <button data-f="1.08" class="${S.fontScale == 1.08 ? 'on' : ''}">크게</button>
+        <button data-f="1.16" class="${S.fontScale == 1.16 ? 'on' : ''}">아주 크게</button>
+      </span></div>
+    <div class="set-row"><b>PDF 페이지 이미지</b><span class="subj-pct">${PDFX.done.size}/${PDFX.total}</span></div>
+    <div class="btnrow">
+      <button class="btn" id="reconnectBtn2">PDF 다시 연결</button>
+      <button class="btn ghost" id="clearPages">이미지 캐시 비우기</button>
+    </div>
+    <p class="lib-sub" style="font-size:12px;margin-top:14px">
+      회독 기록은 이 기기에 저장되고, 아이폰·아이패드가 같은 경로로 맞춰집니다.<br>
+      브라우저 데이터를 지우면 회독 기록과 PDF 캐시가 함께 사라집니다.</p>
+    <div class="btnrow"><button class="btn ghost sm" id="backBtn">← 돌아가기</button></div>
+  </div>`;
+}
+
+/* ─────────────────────── 후처리 ─────────────────────── */
+function afterRender() {
+  const bar = $('#barTitle');
+  if (S.view === 'read') {
+    const it = spined[S.unit];
+    if (it && it.t === 'page') {
+      const m = PART_OF_PAGE[it.p];
+      bar.textContent = m ? SUBJ_NAME[m.subj] : '치트키 27';
+    } else if (it && it.t === 'quiz') {
+      bar.textContent = `${SUBJ_NAME[it.subj]} 기출`;
+    }
+    renderPager();
+    if (it && it.t === 'page') loadPageInto(it.p);
+    if (it && it.t === 'quiz') renderQuizList();
+  } else if (S.view === 'wrong') { bar.textContent = '오답노트'; }
+  else if (S.view === 'set') bar.textContent = '설정';
+  else bar.textContent = '전기기사 필기 치트키';
+  bindCommon();
+}
+
+function renderPager() {
+  const it = spined[S.unit];
+  const lab = $('#pgLabel'), meta = $('#pgMeta');
+  if (!it) return;
+  if (it.t === 'page') {
+    lab.textContent = `${it.p} / ${PDFX.total}`;
+    meta.textContent = pdfDoc ? `준비 ${PDFX.done.size}/${PDFX.total}쪽` : (hasPdfCache ? 'PDF 여는 중' : 'PDF 대기');
+  } else {
+    const p = PART[`${it.subj}#${it.part}`];
+    lab.textContent = '기출';
+    meta.textContent = `${SUBJ_NAME[it.subj]} · PART ${pad2(p.no)} · ${p.count}문제`;
+  }
+  $('#prevBtn').disabled = S.unit <= 0;
+  $('#nextBtn').disabled = S.unit >= spined.length - 1;
+}
+
+async function loadPageInto(n) {
+  const img = $('#pgImg'), ld = $('#pgLoading');
+  if (!img) return;
+  const blob = await getBlobCached(n);
+  if (blob) { showPageImage(n, blob); return; }
+  queueCurrent(n);
+  const doc = await ensurePdfDoc();
+  if (!doc) { if (ld) ld.innerHTML = '<span>PDF를 먼저 연결해 주세요.</span>'; return; }
+  try {
+    const b = await renderPageBlob(n);
+    PDFX.mem.set(n, b);
+    const it = spined[S.unit];
+    if (it && it.p === n) showPageImage(n, b);
+    updateCacheBar();
+  } catch (e) {
+    if (ld) ld.innerHTML = '<span>이 쪽을 열지 못했어요. 설정에서 PDF를 다시 연결해 주세요.</span>';
+  }
+}
+function showPageImage(n, blob) {
+  const img = $('#pgImg'), ld = $('#pgLoading');
+  if (!img) return;
+  img.onload = () => { img.hidden = false; if (ld) ld.style.display = 'none'; };
+  img.src = memUrl(n, blob);
+}
+
+function renderQuizList() {
+  const list = $('#qlist');
+  if (!list) return;
+  const it = spined[S.unit];
+  if (!it || it.t !== 'quiz') return;
+  const p = PART[`${it.subj}#${it.part}`];
+  const f = S.filters[`${it.subj}#${it.part}`] || 'all';
+  const qs = p.questions.filter(q => matchFilter(q, f, p));
+  if (!qs.length) { list.innerHTML = `<div class="quiz-empty">${f === 'all' ? '이 PART에는 기출이 없어요.' : '이 필터에 해당하는 문제가 없어요.'}</div>`; return; }
+  list.innerHTML = qs.map(q => qCard(q, p.questions.indexOf(q))).join('');
+  bindCards();
+}
+
+/* ─────────────────────── 이벤트 ─────────────────────── */
+function bindCommon() {
+  const on = (sel, fn) => { const el = $(sel); if (el) el.onclick = fn; };
+  on('#resumeBtn', () => { S.view = 'read'; render(); });
+  on('#tocBtn2', openDrawer);
+  on('#reconnectBtn', () => { setupRequested = true; render(); });
+  on('#setBtn', () => { S.view = 'set'; render(); });
+  on('#backBtn', () => { S.view = 'lib'; render(); });
+  on('#reconnectBtn2', () => { setupRequested = true; S.view = 'lib'; render(); });
+  on('#backChip', () => { const u = S.returnTo; S.returnTo = null; if (u != null) { S.unit = u; render(); } });
+  on('#clearPages', async () => {
+    if (!confirm('기기에 저장한 이론 페이지 이미지를 모두 지울까요? (회독 기록은 남습니다)')) return;
+    await DB.clear('pages'); PDFX.done.clear(); PDFX.mem.clear();
+    for (const u of PDFX.urls.values()) URL.revokeObjectURL(u);
+    PDFX.urls.clear();
+    toast('이미지 캐시를 비웠어요'); render();
+  });
+  $$('#themeSeg button').forEach(b => b.onclick = () => { S.theme = b.dataset.t; saveState(false); render(); });
+  $$('#fsSeg button').forEach(b => b.onclick = () => { S.fontScale = parseFloat(b.dataset.f); saveState(false); render(); });
+  $$('[data-subj]').forEach(b => b.onclick = () => {
+    const s = DATA.subjects.find(x => x.key === b.dataset.subj);
+    const p = s.parts.find(x => x.count) || s.parts[0];
+    S.unit = unitOfPage(p.start); S.view = 'read'; saveState(); render(); openDrawer();
+  });
+  $$('.cyclebar .seg button').forEach(b => b.onclick = () => {
+    S.cycle = parseInt(b.dataset.cy, 10);
+    saveState(false);
+    $$('.cyclebar .seg button').forEach(x => x.classList.toggle('on', x === b));
+    refreshFilterCounts();
+    toast(`${S.cycle}싸이클로 기록합니다`);
+  });
+  $$('#qFilters .fchip').forEach(b => b.onclick = () => {
+    const it = spined[S.unit];
+    if (!it || it.t !== 'quiz') return;
+    S.filters[`${it.subj}#${it.part}`] = b.dataset.f;
+    saveState(false);
+    $$('#qFilters .fchip').forEach(x => x.classList.toggle('on', x === b));
+    renderQuizList();
+  });
+  $$('[data-wf]').forEach(b => b.onclick = () => { S.filters['__wrong'] = b.dataset.wf; saveState(false); render(); });
+  $$('[data-theory]').forEach(b => b.onclick = () => {
+    S.returnTo = S.unit;
+    S.unit = unitOfPage(parseInt(b.dataset.theory, 10));
+    S.view = 'read'; saveState(); render();
+  });
+  $$('[data-quiz]').forEach(b => b.onclick = () => {
+    const [sk, pn] = b.dataset.quiz.split('#');
+    S.unit = unitOfQuiz(sk, parseInt(pn, 10)); S.view = 'read'; saveState(); render();
+  });
+  if (S.view === 'read' || S.view === 'wrong') bindCards();
+}
+
+function bindCards() {
+  $$('[data-theory]').forEach(b => b.onclick = () => {
+    S.returnTo = S.unit;
+    S.unit = unitOfPage(parseInt(b.dataset.theory, 10));
+    S.view = 'read'; saveState(); render();
+  });
+  $$('[data-quiz]').forEach(b => b.onclick = () => {
+    const [sk, pn] = b.dataset.quiz.split('#');
+    S.unit = unitOfQuiz(sk, parseInt(pn, 10)); S.view = 'read'; saveState(); render();
+  });
+  $$('.qcard').forEach(card => {
+    const id = card.dataset.qid;
+    const q = QALL.find(x => x.id === id);
+    if (!q) return;
+    $$('.chs li', card).forEach(li => li.onclick = () => {
+      const pick = parseInt(li.dataset.ch, 10);
+      const r = S.q[id] || (S.q[id] = { c: [0, 0, 0, 0, 0], sel: 0, seen: 0 });
+      r.sel = pick; r.seen = 1; r.ts = Date.now();
+      const ok = pick === q.ans;
+      r.c[S.cycle - 1] = ok ? 1 : 2;
+      saveState();
+      refreshCard(card, q);
+    });
+    $$('.cyc button', card).forEach(b => b.onclick = ev => {
+      ev.stopPropagation();
+      const i = parseInt(b.dataset.cyc, 10) - 1;
+      const r = S.q[id] || (S.q[id] = { c: [0, 0, 0, 0, 0], sel: 0, seen: 0 });
+      r.c[i] = (r.c[i] + 1) % 3;
+      r.ts = Date.now();
+      saveState(); refreshCyc(card, r, i); refreshFilterCounts();
+    });
+    const hb = $('.hintbtn', card);
+    if (hb) hb.onclick = () => {
+      const box = $('.approach', card);
+      const open = box.hidden;
+      box.hidden = !open;
+      hb.classList.toggle('on', open);
+      hb.setAttribute('aria-expanded', String(open));
+    };
+    const sb = $('.solbtn', card);
+    if (sb) sb.onclick = () => {
+      const box = $('.sol', card);
+      const open = box.hidden;
+      box.hidden = !open;
+      sb.setAttribute('aria-expanded', String(open));
+      sb.classList.toggle('on', open);
+      $('span', sb).textContent = open ? '풀이 접기' : '풀이';
+    };
+    const fw = $('.figwrap', card);
+    if (fw) fw.onclick = () => openZoom(fw.innerHTML);
+    const st = $('.star', card);
+    if (st) st.onclick = () => {
+      S.stars[id] = S.stars[id] ? 0 : 1;
+      st.classList.toggle('on', !!S.stars[id]);
+      st.textContent = S.stars[id] ? '★' : '☆';
+      saveState();
+    };
+  });
+}
+function refreshCyc(card, r, i) {
+  const b = $$('.cyc button', card)[i];
+  const v = r.c[i];
+  b.className = (v === 2 ? 'no' : '') + (v ? ' on' : '');
+  b.textContent = v === 1 ? '✓' : (v === 2 ? '✕' : '');
+}
+function refreshCard(card, q) {
+  const r = S.q[q.id];
+  $$('.chs li', card).forEach(li => {
+    const n = parseInt(li.dataset.ch, 10);
+    li.classList.toggle('correct', r.seen && n === q.ans);
+    li.classList.toggle('wrong', r.seen && n === r.sel && n !== q.ans);
+  });
+  const box = $('.sol', card); box.hidden = false;
+  const sb = $('.solbtn', card); sb.setAttribute('aria-expanded', 'true'); sb.classList.add('on');
+  $('span', sb).textContent = '풀이 접기';
+  card.classList.add('answered');
+  const act = $('.actrow', card);
+  let v = $('.verdict', card);
+  if (!v) { v = document.createElement('span'); v.className = 'verdict'; act.appendChild(v); }
+  v.className = 'verdict ' + (r.sel === q.ans ? 'ok' : 'no');
+  v.textContent = r.sel === q.ans ? '정답' : '오답';
+  r.c.forEach((_, i) => refreshCyc(card, r, i));
+  refreshFilterCounts();
+}
+function refreshFilterCounts() {
+  const it = spined[S.unit];
+  if (!it || it.t !== 'quiz') return;
+  const p = PART[`${it.subj}#${it.part}`];
+  const c = filterCounts(p);
+  const nums = { all: c.all, wrong: c.wrong, todo: c.todo, c1: c.cyc[0], c2: c.cyc[1], c3: c.cyc[2], c4: c.cyc[3], c5: c.cyc[4] };
+  $$('#qFilters .fchip').forEach(b => { const bd = $('.badge', b); if (bd) bd.textContent = nums[b.dataset.f] ?? 0; });
+}
+
+/* ── 목차 서랍 ── */
+function openDrawer() {
+  $('#drawer').hidden = false;
+  const cur = spined[S.unit];
+  const herePage = cur && cur.t === 'page' ? cur.p : null;
+  const hereQuiz = cur && cur.t === 'quiz' ? `${cur.subj}#${cur.part}` : null;
+  $('#drBody').innerHTML = DATA.subjects.map(s => {
+    const st = subjStat(s.key);
+    let lastCh = null;
+    const rows = s.parts.map(p => {
+      let h = '';
+      if (p.ch !== lastCh) { h = `<div class="dr-chap">Ch ${pad2(p.ch)} ${escapeHtml(p.chTitle)}</div>`; lastCh = p.ch; }
+      const ps = partStat(s.key, p.no);
+      const here = (herePage && herePage >= p.start && herePage <= p.end) || hereQuiz === `${s.key}#${p.no}`;
+      return `${h}<div class="row${here ? ' here' : ''}">
+        <span class="cno">${pad2(p.no)}</span>
+        <span class="ct">${escapeHtml(p.title)}</span>
+        <span class="cp">p.${p.start}</span>
+        <button data-go-page="${p.start}">이론</button>
+        ${p.questions.length ? `<button class="q" data-go-quiz="${s.key}#${p.no}">기출 ${ps.seen}/${ps.total}</button>` : ''}
+      </div>`;
+    }).join('');
+    return `<div class="dr-subj"><button data-go-page="${s.parts[0].start}">
+      ${escapeHtml(s.name)}<span class="pct">${st.seen}/${st.total}</span></button>
+      <div class="dr-ch">${rows}</div></div>`;
+  }).join('');
+  $$('#drBody [data-go-page]').forEach(b => b.onclick = () => {
+    S.unit = unitOfPage(parseInt(b.dataset.goPage, 10)); S.view = 'read'; saveState(); closeDrawer(); render();
+  });
+  $$('#drBody [data-go-quiz]').forEach(b => b.onclick = () => {
+    const [sk, pn] = b.dataset.goQuiz.split('#');
+    S.unit = unitOfQuiz(sk, parseInt(pn, 10)); S.view = 'read'; saveState(); closeDrawer(); render();
+  });
+}
+function closeDrawer() { $('#drawer').hidden = true; }
+
+function go(delta) {
+  const n = clamp(S.unit + delta, 0, spined.length - 1);
+  if (n === S.unit) return;
+  S.unit = n;
+  const it = spined[n];
+  if (it.t === 'page') { S.lastPage = it.p; queueCurrent(it.p); }
+  saveState();
+  render();
+}
+
+function openZoom(html) {
+  closeZoom();
+  const d = document.createElement('div');
+  d.className = 'zoom';
+  d.id = 'zoom';
+  d.innerHTML = `<div class="zoom-in"><div class="zoom-body">${html}</div>
+    <button class="zoom-x" aria-label="닫기">✕</button></div>`;
+  document.body.appendChild(d);
+  d.onclick = e => { if (e.target === d || e.target.classList.contains('zoom-x')) closeZoom(); };
+}
+function closeZoom() { const z = $('#zoom'); if (z) z.remove(); }
+
+let toastTimer = null;
+function toast(msg) {
+  let t = $('.toast');
+  if (!t) { t = document.createElement('div'); t.className = 'toast'; document.body.appendChild(t); }
+  t.textContent = msg;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.remove(), 2000);
+}
+
+/* ─────────────────────── 시작 / PDF 선택 ─────────────────────── */
+async function boot() {
+  loadState();
+  buildSpine();
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'pdfjs.worker.min.js';
+  const meta = await DB.get('meta', 'pdfmeta').catch(() => null);
+  hasPdfCache = !!(meta && meta.pageCount);
+  PDFX.done = new Set((await DB.keys('pages').catch(() => [])).map(Number));
+  if (meta && meta.pageCount) PDFX.total = meta.pageCount;
+  S.view = 'lib';
+  render();
+  if (hasPdfCache) {
+    try {
+      const doc = await ensurePdfDoc();
+      if (doc) { Q.cur = S.lastPage || 1; startLoop(); }
+    } catch (e) { console.warn('auto open', e); }
+  }
+  syncPull();
+  setInterval(() => { if (document.visibilityState === 'visible') syncPull(); }, 60000);
+}
+
+async function handleFile(file) {
+  if (!file) return;
+  if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { toast('PDF 파일이 아니에요'); return; }
+  setupRequested = false;
+  const note = $('#setupNote');
+  if (note) note.textContent = 'PDF를 읽는 중…';
+  try {
+    const buf = await file.arrayBuffer();
+    await DB.put('files', buf, 'pdf');
+    const doc = await openPdfFromBuffer(buf);
+    PDFX.total = doc.numPages;
+    await DB.put('meta', { name: file.name, pageCount: doc.numPages, width: TARGET_W, ts: Date.now() }, 'pdfmeta');
+    hasPdfCache = true;
+    PDFX.done = new Set((await DB.keys('pages')).map(Number));
+    Q.cur = (spined[S.unit] && spined[S.unit].p) || 1;
+    render();
+    startLoop();
+    toast(`PDF 연결 완료 · ${doc.numPages}쪽을 차례로 준비합니다`);
+  } catch (e) {
+    console.error(e);
+    if (note) note.textContent = 'PDF를 열지 못했어요. 다른 파일로 다시 시도해 주세요.';
+    toast('PDF를 열지 못했어요');
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  boot();
+  $('#pdfInput').addEventListener('change', e => handleFile(e.target.files[0]));
+  $('#prevBtn').onclick = () => go(-1);
+  $('#nextBtn').onclick = () => go(1);
+  $('#tocBtn').onclick = openDrawer;
+  $('#wrongBtn').onclick = () => { S.view = 'wrong'; render(); };
+  $('#drClose').onclick = closeDrawer;
+  const scl = $('#setupClose'); if (scl) scl.onclick = () => { setupRequested = false; render(); };
+  $$('#drawer [data-close]').forEach(el => el.onclick = closeDrawer);
+  document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT') return;
+    if (S.view !== 'read') return;
+    if (e.key === 'ArrowRight' || e.key === 'PageDown') go(1);
+    if (e.key === 'ArrowLeft' || e.key === 'PageUp') go(-1);
+    if (e.key === 'Escape') closeDrawer();
+  });
+  let sx = 0, sy = 0, moved = false;
+  document.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1) return;
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; moved = false;
+  }, { passive: true });
+  document.addEventListener('touchmove', e => { if (Math.abs(e.touches[0].clientX - sx) > 12) moved = true; }, { passive: true });
+  document.addEventListener('touchend', e => {
+    if (S.view !== 'read' || !moved) return;
+    const it = spined[S.unit];
+    if (!it || it.t !== 'page') return;
+    const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+    if (Math.abs(dx) > 60 && Math.abs(dy) < 80) go(dx < 0 ? 1 : -1);
+  }, { passive: true });
+});
