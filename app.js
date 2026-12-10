@@ -128,7 +128,14 @@ async function ensurePdfDoc() {
 }
 
 let renderCanvas = null;
-async function renderPageBlob(n) {
+let renderChain = Promise.resolve();
+/* PDF.js는 한 canvas에 동시 render()를 허용하지 않으므로 직렬화한다 */
+function renderPageBlob(n) {
+  const run = renderChain.then(() => doRenderPage(n));
+  renderChain = run.then(() => {}, () => {});
+  return run;
+}
+async function doRenderPage(n) {
   const doc = await ensurePdfDoc();
   if (!doc) throw new Error('no pdf');
   const page = await doc.getPage(n);
