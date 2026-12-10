@@ -490,7 +490,7 @@ function qCard(q, idx, opts) {
     </div>
     <div class="approach" hidden>
       <span class="lb">접근법</span>
-      <span>${q.approach || escapeHtml(q.tag || '')}${q.approach ? '' : ' — 이 유형은 '}<b>${escapeHtml(q.tag || '')}</b>${q.approach ? '' : ' 문제예요. 관련 공식을 떠올린 뒤 보기를 비교해 보세요.'}</span>
+      <span><b>${escapeHtml(q.tag || '')}</b> — ${q.approach || '관련 공식을 떠올린 뒤 보기를 비교해 보세요.'}</span>
     </div>
     <div class="sol" hidden>
       <div class="ansbar"><span class="al">정답</span><span class="an">${'①②③④'[q.ans - 1] || ''}</span><span class="av">${sol.ans || ''}</span></div>
