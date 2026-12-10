@@ -223,13 +223,15 @@ const PART_OF_PAGE = {};   // page -> {subj, part, ch, chTitle, partTitle}
 const PART = {};           // "subj#no" -> part object (with questions)
 const QALL = [];
 const STAT = { questions: 0, keys: 0 };
+const SUBJ_KEYS = {};
 
 DATA.subjects.forEach(s => {
   SUBJ_NAME[s.key] = s.name;
+  SUBJ_KEYS[s.key] = s.chapters.reduce((a, c) => a + c.keys.length, 0);
+  STAT.keys += SUBJ_KEYS[s.key];
   s.parts.forEach(p => {
     PART[`${s.key}#${p.no}`] = p;
     STAT.questions += p.count;
-    STAT.keys += p.keys.length;
     p.questions.forEach(q => { q._subj = s.key; q._partNo = p.no; q._ch = p.ch; QALL.push(q); });
     for (let pg = p.start; pg <= p.end; pg++) PART_OF_PAGE[pg] = { subj: s.key, part: p.no, ch: p.ch, chTitle: p.chTitle, partTitle: p.title };
   });
@@ -305,12 +307,12 @@ function viewLib() {
     const p = PART[`${it.subj}#${it.part}`];
     where = `${SUBJ_NAME[it.subj]} · PART ${pad2(p.no)} ${p.title} · 기출`;
   }
-  const subs = DATA.subjects.map(s => {
+  const subs = DATA.subjects.map((s, si) => {
     const st = subjStat(s.key);
-    const keys = s.parts.reduce((a, p) => a + p.keys.length, 0);
+    const keys = SUBJ_KEYS[s.key] || 0;
     return `<button class="subj-card" data-subj="${s.key}">
       <div class="subj-top">
-        <span class="subj-no">${s.name.slice(0, 2)}</span>
+        <span class="subj-no">0${si + 1}</span>
         <span class="subj-name">${s.name}</span>
         <span class="subj-pct">${st.seen}/${st.total}${st.no ? ` · ✕${st.no}` : ''}</span>
       </div>
