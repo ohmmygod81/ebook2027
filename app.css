@@ -293,9 +293,21 @@ html.dark .pagewrap img, :root.dark .pagewrap img{box-shadow:0 3px 16px rgba(0,0
 }
 .cyc button.no{color:var(--no);border-color:#E7B9B4;background:#FDF4F3}
 .cyc button.on{border-color:#B9AFAB}
+/* 애매(△) — 주황·앰버 톤. 틀림(빨강 ✕)·맞춤(진한 O)과 한눈에 갈린다 */
+.cyc button.maybe{color:#B45309;border-color:#E9C08A;background:#FDF5E8}
 :root.dark .cyc button, html.dark .cyc button{border-color:#4A413E}
+:root.dark .cyc button.no, html.dark .cyc button.no{background:#33211F;border-color:#6A3B37}
+:root.dark .cyc button.maybe, html.dark .cyc button.maybe{color:#F2C078;border-color:#6B4A1F;background:#2E2417}
 .cyc-labels{display:flex;gap:5px;justify-content:flex-end;margin-top:3px}
 .cyc-labels span{width:30px;font-size:8.5px;text-align:center;color:var(--mut);letter-spacing:-.02em}
+/* 회독 기호 안내 — 한 PART에 한 줄만 */
+.cyc-legend{padding:0 3px 8px;font-size:11px;color:var(--mut);letter-spacing:-.01em;line-height:1.5}
+.cyc-legend .lg{font-weight:800;color:var(--ink2);margin-right:2px}
+.cyc-legend b{font-weight:900;font-size:11.5px}
+.cyc-legend .m-ok{color:var(--ok)}
+.cyc-legend .m-mb{color:#B45309}
+.cyc-legend .m-no{color:var(--no)}
+:root.dark .cyc-legend .m-mb, html.dark .cyc-legend .m-mb{color:#F2C078}
 
 .qtext{margin:12px 0 0;font-size:calc(17.5px * var(--qfs,1));line-height:1.66;font-weight:500}
 .qtext .hl{background:var(--pink);border-radius:4px;padding:0 3px;font-weight:700}

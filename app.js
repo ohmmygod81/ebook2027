@@ -1,8 +1,19 @@
 /* 2027 전기기사 필기 치트키 · 전자책 + 회독 기출
    - 이론: 사용자가 고른 27년 개정판 PDF를 기기(IndexedDB)에 이미지로 캐싱해 표시
    - 기출: CheatKey(이론) 끝 → 바로 그 기출 (743문제)
-   - 회독: 5싸이클 ✓/✕, 싸이클 선택, 오답 필터 */
+   - 회독: 5싸이클 O/△/✕, 싸이클 선택, 오답 필터 */
 'use strict';
+
+/* 회독 칸 값: 0 = 미체크 · 1 = O(맞춤) · 3 = △(애매) · 2 = ✕(틀림)
+   누를 때마다 0 → O → △ → ✕ → 0 순서로 바뀐다(맞춘 문제가 헷갈리면 한 번만 눌러 △).
+   예전 기록의 1·2는 그대로 쓰이고 3만 새로 늘었다. */
+const CYC_NEXT = { 0: 1, 1: 3, 3: 2, 2: 0 };
+const cycNext = v => (CYC_NEXT[v] != null ? CYC_NEXT[v] : 1);
+const cycMark = v => (v === 1 ? 'O' : v === 3 ? '△' : v === 2 ? '✕' : '');
+const cycWord = v => (v === 1 ? '맞춤' : v === 3 ? '애매' : v === 2 ? '틀림' : '미체크');
+const cycCls = v => (v === 3 ? 'maybe on' : v === 2 ? 'no on' : v ? 'on' : '');
+const needReview = v => v === 2 || v === 3;   /* 다시 볼 문제 = 틀림(✕) + 애매(△) */
+const CYC_LEGEND = '<div class="cyc-legend"><span class="lg">회독</span> <b class="m-ok">O</b> 맞춤 · <b class="m-mb">△</b> 애매 · <b class="m-no">✕</b> 틀림</div>';
 
 const SYURL = 'https://hoho-a270e-default-rtdb.firebaseio.com/ebook2027_sync_v1/choi_ebook.json';
 const LSKEY = 'ebook2027.v3';
@@ -30,6 +41,8 @@ const S = {
   cycle: 1,         // 현재 학습 싸이클 1..5
   filters: {},
   lastPage: 1,
+  lastQid: null,    // 마지막으로 보던·누른 문제 (이어보기)
+  scrollY: 0,       // 그 화면에서 보던 스크롤 위치
   returnTo: null,
   setBack: null
 };
@@ -53,7 +66,10 @@ function saveState(sync = true) {
   try {
     localStorage.setItem(LSKEY, JSON.stringify({
       state: { q: S.q, stars: S.stars, theme: S.theme, fontScale: S.fontScale,
-        pzoom: S.pzoom, pzTs: S.pzTs, cycle: S.cycle, filters: S.filters, unit: S.unit, lastPage: S.lastPage }
+        pzoom: S.pzoom, pzTs: S.pzTs, cycle: S.cycle, filters: S.filters, unit: S.unit, lastPage: S.lastPage,
+        /* 이어보기: 보던 화면과 위치. 설정 화면은 저장하지 않고 그 전 화면을 남긴다 */
+        view: S.view === 'set' ? ((S.setBack && S.setBack.view) || 'lib') : S.view,
+        lastQid: S.lastQid || '', scrollY: Math.round(Number(S.scrollY) || 0) }
     }));
   } catch (e) { console.warn('save', e); }
   if (sync) scheduleSync();
@@ -316,28 +332,81 @@ function migrateState() { for (const id in S.q) normRec(S.q[id]); }
 
 function qStat(q) {
   const r = normRec(S.q[q.id]);
-  if (!r) return { seen: 0, ok: 0, no: 0, c: [0, 0, 0, 0, 0] };
+  if (!r) return { seen: 0, ok: 0, no: 0, maybe: 0, c: [0, 0, 0, 0, 0] };
   const cl = S.cycle - 1;
   /* 진행률(기출 X/Y)도 지금 회독 기준으로 센다 */
   const seen = (r.c[cl] > 0 || (r.sels && r.sels[cl] > 0)) ? 1 : 0;
-  return { seen, ok: r.c.filter(v => v === 1).length, no: r.c.filter(v => v === 2).length, c: r.c };
+  return { seen, ok: r.c.filter(v => v === 1).length, no: r.c.filter(v => v === 2).length,
+    maybe: r.c.filter(v => v === 3).length, c: r.c };
 }
 function partStat(sk, pn) {
   const p = PART[`${sk}#${pn}`];
-  let seen = 0, no = 0;
-  p.questions.forEach(q => { const s = qStat(q); if (s.seen) seen++; if (s.no) no++; });
-  return { total: p.questions.length, seen, no };
+  let seen = 0, no = 0, maybe = 0;
+  p.questions.forEach(q => { const s = qStat(q); if (s.seen) seen++; if (s.no) no++; if (s.maybe) maybe++; });
+  return { total: p.questions.length, seen, no, maybe };
 }
 function subjStat(sk) {
   const s = DATA.subjects.find(x => x.key === sk);
-  let t = 0, seen = 0, no = 0;
-  s.parts.forEach(p => { const st = partStat(sk, p.no); t += st.total; seen += st.seen; no += st.no; });
-  return { total: t, seen, no, pct: t ? Math.round(seen / t * 100) : 0 };
+  let t = 0, seen = 0, no = 0, maybe = 0;
+  s.parts.forEach(p => { const st = partStat(sk, p.no); t += st.total; seen += st.seen; no += st.no; maybe += st.maybe; });
+  return { total: t, seen, no, maybe, pct: t ? Math.round(seen / t * 100) : 0 };
 }
 function overall() {
-  let t = 0, seen = 0, no = 0;
-  DATA.subjects.forEach(s => { const st = subjStat(s.key); t += st.total; seen += st.seen; no += st.no; });
-  return { total: t, seen, no };
+  let t = 0, seen = 0, no = 0, maybe = 0;
+  DATA.subjects.forEach(s => { const st = subjStat(s.key); t += st.total; seen += st.seen; no += st.no; maybe += st.maybe; });
+  return { total: t, seen, no, maybe };
+}
+
+/* ─────────────────────── 이어보기 ───────────────────────
+   앱을 껐다 켜도 보던 화면으로 열고, 기출·오답노트는 누르던 그 문제부터 보여 준다.
+   위치는 그 기기의 화면 크기에 달렸으므로 localStorage에만 저장한다(동기화 제외). */
+let resumePending = false, posTouched = false, scrollTimer = null;
+function headerOff() {
+  const bar = $('.bar');
+  return Math.round((bar ? bar.getBoundingClientRect().height : 0) + 6);
+}
+/* 지금 보고 있는 문제 카드(위쪽으로 지나간 마지막 카드)와 스크롤 위치를 기록 */
+function trackPos() {
+  if (S.view !== 'read' && S.view !== 'wrong') return;
+  const it = spined[S.unit];
+  if (S.view === 'read' && (!it || it.t !== 'quiz')) return;
+  S.scrollY = Math.round(window.scrollY || 0);
+  const cards = $$('.qcard');
+  if (cards.length) {
+    const off = headerOff();
+    let pick = cards[0];
+    for (const c of cards) { if (c.getBoundingClientRect().top - off <= 2) pick = c; else break; }
+    if (pick.dataset.qid) S.lastQid = pick.dataset.qid;
+  } else S.lastQid = null;
+  saveState(false);
+}
+/* 문제를 누르거나 풀이·회독·별표를 다룰 때 그 문제를 위치로 */
+function markPos(qid) {
+  if (qid) S.lastQid = qid;
+  S.scrollY = Math.round(window.scrollY || 0);
+  saveState(false);
+}
+function restorePos() {
+  const qid = S.lastQid, y = Math.round(Number(S.scrollY) || 0);
+  const isQuiz = S.view === 'wrong' || (S.view === 'read' && spined[S.unit] && spined[S.unit].t === 'quiz');
+  if (isQuiz && qid) {
+    const card = document.getElementById('q-' + qid);
+    if (card) {
+      const top = card.getBoundingClientRect().top + (window.scrollY || 0) - headerOff();
+      window.scrollTo(0, Math.max(0, Math.round(top)));
+      return;
+    }
+  }
+  if (y > 0) window.scrollTo(0, y);
+}
+/* 저장된 화면으로 열어도 되는지 — 이론 페이지는 PDF가 연결돼 있을 때만 */
+function resumeView() {
+  const v = S.view;
+  if (v !== 'read' && v !== 'wrong') return 'lib';
+  const it = spined[clamp(S.unit, 0, spined.length - 1)];
+  if (!it) return 'lib';
+  if (v === 'read' && it.t === 'page' && !hasPdfCache) return 'lib';
+  return v;
 }
 
 /* ─────────────────────── 렌더 ─────────────────────── */
@@ -361,9 +430,19 @@ function render() {
   else if (S.view === 'wrong') stage.innerHTML = viewWrong();
   else if (S.view === 'set') stage.innerHTML = viewSet();
   /* 스크롤을 먼저 0으로 돌린 뒤에 잰다 — 스크롤 위치가 남아 있으면 페이지 상자의 가용 높이를 잘못 재게 된다 */
+  /* 화면·단위가 바뀌는 이동(홈·목차·다른 PART)에서는 위치를 새로 잡는다 */
+  if (!resumePending && (lastViewName !== S.view || lastViewUnit !== S.unit)) { S.scrollY = 0; S.lastQid = null; }
   window.scrollTo(0, 0);
   afterRender();
+  lastViewName = S.view; lastViewUnit = S.unit;
+  if (resumePending) {
+    resumePending = false;
+    restorePos();
+    /* 그림·글꼴이 늦게 자리 잡는 경우를 한 번 더 — 사용자가 손대기 전에만 */
+    setTimeout(() => { if (!posTouched) restorePos(); }, 300);
+  }
 }
+let lastViewName = null, lastViewUnit = null;
 
 let hasPdfCache = false, setupRequested = false;
 
@@ -386,7 +465,7 @@ function viewLib() {
       <div class="subj-top">
         <span class="subj-no">0${si + 1}</span>
         <span class="subj-name">${s.name}</span>
-        <span class="subj-pct">${st.seen}/${st.total}${st.no ? ` · ✕${st.no}` : ''}</span>
+        <span class="subj-pct">${st.seen}/${st.total}${st.no ? ` · ✕${st.no}` : ''}${st.maybe ? ` · △${st.maybe}` : ''}</span>
       </div>
       <div class="mini-bar"><i style="width:${st.pct}%"></i></div>
       <div class="subj-meta">CheatKey ${keys} · 기출 ${st.total}문제</div>
@@ -400,7 +479,7 @@ function viewLib() {
       <div class="lib-stats">
         <div><b>${o.total}</b><span>기출 문제</span></div>
         <div><b>${o.seen}</b><span>${S.cycle}싸이클 푼 문제</span></div>
-        <div><b>${o.no}</b><span>틀린 문제</span></div>
+        <div><b>${o.no + o.maybe}</b><span>다시 볼 문제</span></div>
       </div>
       <div class="btnrow">
         <button class="btn primary" id="resumeBtn">이어서 읽기</button>
@@ -498,9 +577,9 @@ function viewQuiz(it) {
   const counts = filterCounts(p);
   const chips = [
     ['all', '전체', counts.all],
-    ['wrong', '✕ 틀린 문제만', counts.wrong],
+    ['wrong', '✕·△ 다시 볼 문제', counts.wrong],
     ['todo', `이번 싸이클 미풀이`, counts.todo]
-  ].concat([0, 1, 2, 3, 4].map(i => ['c' + (i + 1), `${i + 1}싸이클 ✕`, counts.cyc[i]]))
+  ].concat([0, 1, 2, 3, 4].map(i => ['c' + (i + 1), `${i + 1}싸이클 ✕·△`, counts.cyc[i]]))
     .map(([id, label, n]) => `<button class="fchip${f === id ? ' on' : ''}" data-f="${id}">${label}<span class="badge">${n}</span></button>`).join('');
   const cycSeg = [1, 2, 3, 4, 5].map(i => `<button data-cy="${i}" class="${S.cycle === i ? 'on' : ''}">${i}싸이클</button>`).join('');
   return `<div class="quiz-sec">
@@ -522,6 +601,7 @@ function viewQuiz(it) {
       </div>
       <div class="filters" id="qFilters">${chips}</div>
     </div>
+    ${CYC_LEGEND}
     <div id="qlist"></div>
   </div>`;
 }
@@ -539,9 +619,9 @@ function filterCounts(p) {
   p.questions.forEach(q => {
     const r = normRec(S.q[q.id]);
     if (!r) { c.todo++; return; }
-    if (r.c.some(v => v === 2)) c.wrong++;
+    if (r.c.some(needReview)) c.wrong++;   /* 틀림(✕)과 애매(△)를 함께 센다 */
     if (!r.c[cl]) c.todo++;            /* 지금 싸이클에서 아직 안 푼 문제 */
-    r.c.forEach((v, i) => { if (v === 2) c.cyc[i]++; });
+    r.c.forEach((v, i) => { if (needReview(v)) c.cyc[i]++; });
   });
   return c;
 }
@@ -550,8 +630,8 @@ function matchFilter(q, f, p) {
   const cl = S.cycle - 1;
   if (f === 'all') return true;
   if (f === 'todo') return !r || !r.c[cl];
-  if (f === 'wrong') return !!r && r.c.some(v => v === 2);
-  if (f.startsWith('c')) return !!r && r.c[parseInt(f.slice(1), 10) - 1] === 2;
+  if (f === 'wrong') return !!r && r.c.some(needReview);
+  if (f.startsWith('c')) return !!r && needReview(r.c[parseInt(f.slice(1), 10) - 1]);
   return true;
 }
 
@@ -562,11 +642,8 @@ function qCard(q, idx, opts) {
   const curSel = r.sels[cl] || 0;
   const curSolved = curSel > 0;
   const num = pad3(idx + 1);
-  const cyc = r.c.map((v, i) => {
-    const cls = v === 2 ? 'no' : '';
-    const txt = v === 1 ? '✓' : (v === 2 ? '✕' : '');
-    return `<button data-cyc="${i + 1}" class="${cls}${v ? ' on' : ''}" aria-label="${i + 1}싸이클">${txt}</button>`;
-  }).join('');
+  const cyc = r.c.map((v, i) =>
+    `<button data-cyc="${i + 1}" class="${cycCls(v)}" aria-label="${i + 1}싸이클 ${cycWord(v)}">${cycMark(v)}</button>`).join('');
   const cycLabels = r.c.map((_, i) => `<span>${i + 1}싸이클</span>`).join('');
   const choices = q.choices.map((c, i) => {
     const isSel = curSel === i + 1, isAns = q.ans === i + 1;
@@ -631,15 +708,15 @@ function viewWrong() {
     const r = S.q[q.id];
     if (f === 'todo') return !r || !r.c[S.cycle - 1];
     if (f === 'all') return true;
-    if (cyc) return r && r.c[cyc - 1] === 2;
-    return r && r.c.some(v => v === 2);
+    if (cyc) return r && needReview(r.c[cyc - 1]);
+    return r && r.c.some(needReview);
   });
-  const chips = [['wrong', '✕ 틀린 문제'], ['todo', '이번 싸이클 미풀이']]
-    .concat([0, 1, 2, 3, 4].map(i => ['c' + (i + 1), `${i + 1}싸이클 ✕`]))
+  const chips = [['wrong', '✕·△ 모두'], ['todo', '이번 싸이클 미풀이']]
+    .concat([0, 1, 2, 3, 4].map(i => ['c' + (i + 1), `${i + 1}싸이클 ✕·△`]))
     .map(([id, label]) => `<button class="fchip${f === id ? ' on' : ''}" data-wf="${id}">${label}</button>`).join('');
   let body = '';
   if (!picked.length) {
-    body = `<div class="quiz-empty">${f === 'wrong' ? '아직 틀린 문제가 없어요.' : '모두 풀었어요.'}</div>`;
+    body = `<div class="quiz-empty">${f === 'wrong' ? '아직 틀린·애매한 문제가 없어요.' : '모두 풀었어요.'}</div>`;
   } else {
     DATA.subjects.forEach(s => {
       const rows = picked.filter(q => q._subj === s.key);
@@ -655,8 +732,9 @@ function viewWrong() {
   }
   return `<div class="quiz-sec">
     <div class="quiz-hd"><span class="kh">오답</span><h2>오답노트</h2><span class="cnt">${picked.length}문제</span></div>
-    <div class="quiz-sub">틀린 문제만 모아 책처럼 이어서 풀 수 있어요.</div>
+    <div class="quiz-sub">틀린 문제(✕)와 애매한 문제(△)를 함께 모아 이어서 풀 수 있어요.</div>
     <div class="filters">${chips}</div>
+    ${CYC_LEGEND}
     ${body}
   </div>`;
 }
@@ -1001,6 +1079,7 @@ function bindCards() {
       r.sels[cl] = pick;
       r.c[cl] = ok ? 1 : 2;
       r.sel = pick; r.seen = 1; r.ts = Date.now();   /* 예전 기록 형식과도 맞춰 둔다 */
+      markPos(id);
       saveState();
       refreshCard(card, q);
     });
@@ -1009,12 +1088,14 @@ function bindCards() {
       const i = parseInt(b.dataset.cyc, 10) - 1;
       const r = S.q[id] || (S.q[id] = blankRec());
       normRec(r);
-      r.c[i] = (r.c[i] + 1) % 3;
+      r.c[i] = cycNext(r.c[i]);          /* 0 → O → △ → ✕ → 0 */
       r.ts = Date.now();
+      markPos(id);
       saveState(); refreshCyc(card, r, i); refreshFilterCounts();
     });
     const hb = $('.hintbtn', card);
     if (hb) hb.onclick = () => {
+      markPos(id);
       const box = $('.approach', card);
       const open = box.hidden;
       box.hidden = !open;
@@ -1023,6 +1104,7 @@ function bindCards() {
     };
     const sb = $('.solbtn', card);
     if (sb) sb.onclick = () => {
+      markPos(id);
       const box = $('.sol', card);
       const open = box.hidden;
       box.hidden = !open;
@@ -1034,6 +1116,7 @@ function bindCards() {
     if (fw) fw.onclick = () => openZoom(fw.innerHTML);
     const st = $('.star', card);
     if (st) st.onclick = () => {
+      markPos(id);
       S.stars[id] = S.stars[id] ? 0 : 1;
       st.classList.toggle('on', !!S.stars[id]);
       st.textContent = S.stars[id] ? '★' : '☆';
@@ -1044,8 +1127,9 @@ function bindCards() {
 function refreshCyc(card, r, i) {
   const b = $$('.cyc button', card)[i];
   const v = r.c[i];
-  b.className = (v === 2 ? 'no' : '') + (v ? ' on' : '');
-  b.textContent = v === 1 ? '✓' : (v === 2 ? '✕' : '');
+  b.className = cycCls(v);
+  b.textContent = cycMark(v);
+  b.setAttribute('aria-label', `${i + 1}싸이클 ${cycWord(v)}`);
 }
 function refreshCard(card, q) {
   const cl = S.cycle - 1;
@@ -1184,7 +1268,8 @@ async function boot() {
   hasPdfCache = !!(meta && meta.pageCount);
   PDFX.done = new Set((await DB.keys('pages').catch(() => [])).map(Number));
   if (meta && meta.pageCount) PDFX.total = meta.pageCount;
-  S.view = 'lib';
+  S.view = resumeView();        /* 껐다 켜도 보던 화면으로 */
+  resumePending = (S.view === 'read' || S.view === 'wrong');
   render();
   if (hasPdfCache) {
     try {
@@ -1262,6 +1347,14 @@ document.addEventListener('DOMContentLoaded', () => {
   /* 앱을 다시 켜거나 다른 앱에 다녀온 뒤에도 배율·크기를 다시 맞춘다 */
   window.addEventListener('pageshow', onViewportResize);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') onViewportResize(); });
+  /* 이어보기: 스크롤만 내렸다 꺼도 그 자리를 기억한다 */
+  window.addEventListener('scroll', () => {
+    clearTimeout(scrollTimer);
+    scrollTimer = setTimeout(trackPos, 220);
+  }, { passive: true });
+  window.addEventListener('pagehide', trackPos);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') trackPos(); });
+  ['pointerdown', 'wheel'].forEach(ev => window.addEventListener(ev, () => { posTouched = true; }, { passive: true }));
   window.addEventListener('scroll', () => {
     const st = $('#stage');
     if (S.view === 'read' && st && st.classList.contains('paged') && window.scrollY) window.scrollTo(0, 0);
