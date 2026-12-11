@@ -46,6 +46,7 @@ function loadState() {
     /* 저장값이 깨져 있어도 배율은 늘 쓸 수 있는 범위로 */
     S.pzoom = clamp(Number(S.pzoom) || 1, PZ_MIN, PZ_MAX);
     S.pzTs = Number(S.pzTs) || 0;
+    migrateState();
   } catch (e) { console.warn('state load', e); }
 }
 function saveState(sync = true) {
@@ -102,7 +103,7 @@ async function syncPull() {
     for (const id in (o.q || {})) {
       const a = S.q[id], b = o.q[id];
       if (!b) continue;
-      if (!a || (b.ts || 0) > (a.ts || 0)) { S.q[id] = b; merged++; }
+      if (!a || (b.ts || 0) > (a.ts || 0)) { S.q[id] = normRec(b); merged++; }
     }
     if (o.stars) for (const k in o.stars) if (o.stars[k]) S.stars[k] = 1;
     if (merged) { saveState(false); if (S.view === 'read' || S.view === 'wrong') render(); }
@@ -288,10 +289,38 @@ function buildSpine() {
 const unitOfPage = p => spined.findIndex(u => u.t === 'page' && u.p === p);
 const unitOfQuiz = (sk, pn) => spined.findIndex(u => u.t === 'quiz' && u.subj === sk && u.part === pn);
 
+/* 회독(싸이클)별로 고른 보기 — sels[0..4] = 1~5싸이클에서 고른 보기(0 = 아직 안 고름).
+   예전 기록은 고른 보기를 하나(r.sel)만 들고 있었으므로, 그 값을 마지막으로 체크한
+   싸이클에 넣어 그때 고른 답이 그 회독에 그대로 남게 한다. */
+function blankRec() { return { c: [0, 0, 0, 0, 0], sels: [0, 0, 0, 0, 0], sel: 0, seen: 0 }; }
+function normRec(r) {
+  if (!r) return null;
+  if (!Array.isArray(r.c) || r.c.length !== 5) {
+    const c = [0, 0, 0, 0, 0];
+    if (Array.isArray(r.c)) r.c.forEach((v, i) => { if (i < 5) c[i] = v; });
+    r.c = c;
+  }
+  if (!Array.isArray(r.sels) || r.sels.length !== 5) {
+    const sels = [0, 0, 0, 0, 0];
+    const old = parseInt(r.sel, 10) || 0;
+    if (old > 0) {
+      let idx = 0;                       /* 체크한 싸이클이 없으면 1싸이클 */
+      for (let i = 0; i < 5; i++) if (r.c[i]) idx = i;
+      sels[idx] = old;
+    }
+    r.sels = sels;
+  }
+  return r;
+}
+function migrateState() { for (const id in S.q) normRec(S.q[id]); }
+
 function qStat(q) {
-  const r = S.q[q.id];
+  const r = normRec(S.q[q.id]);
   if (!r) return { seen: 0, ok: 0, no: 0, c: [0, 0, 0, 0, 0] };
-  return { seen: r.seen, ok: r.c.filter(v => v === 1).length, no: r.c.filter(v => v === 2).length, c: r.c };
+  const cl = S.cycle - 1;
+  /* 진행률(기출 X/Y)도 지금 회독 기준으로 센다 */
+  const seen = (r.c[cl] > 0 || (r.sels && r.sels[cl] > 0)) ? 1 : 0;
+  return { seen, ok: r.c.filter(v => v === 1).length, no: r.c.filter(v => v === 2).length, c: r.c };
 }
 function partStat(sk, pn) {
   const p = PART[`${sk}#${pn}`];
@@ -508,11 +537,10 @@ function filterCounts(p) {
   const cl = S.cycle - 1;
   const c = { all: p.questions.length, wrong: 0, todo: 0, cyc: [0, 0, 0, 0, 0] };
   p.questions.forEach(q => {
-    const r = S.q[q.id];
+    const r = normRec(S.q[q.id]);
     if (!r) { c.todo++; return; }
     if (r.c.some(v => v === 2)) c.wrong++;
-    if (!r.seen) c.todo++;
-    if (!r.c[cl]) c.todo++;
+    if (!r.c[cl]) c.todo++;            /* 지금 싸이클에서 아직 안 푼 문제 */
     r.c.forEach((v, i) => { if (v === 2) c.cyc[i]++; });
   });
   return c;
@@ -521,14 +549,18 @@ function matchFilter(q, f, p) {
   const r = S.q[q.id];
   const cl = S.cycle - 1;
   if (f === 'all') return true;
-  if (f === 'todo') return !r || !r.seen || !r.c[cl];
+  if (f === 'todo') return !r || !r.c[cl];
   if (f === 'wrong') return !!r && r.c.some(v => v === 2);
   if (f.startsWith('c')) return !!r && r.c[parseInt(f.slice(1), 10) - 1] === 2;
   return true;
 }
 
 function qCard(q, idx, opts) {
-  const r = S.q[q.id] || { c: [0, 0, 0, 0, 0], sel: 0, seen: 0 };
+  const cl = S.cycle - 1;
+  const r = normRec(S.q[q.id]) || blankRec();
+  /* 지금 싸이클에서 고른 보기만 정답/오답으로 보여 준다 (다른 회독의 답은 숨김) */
+  const curSel = r.sels[cl] || 0;
+  const curSolved = curSel > 0;
   const num = pad3(idx + 1);
   const cyc = r.c.map((v, i) => {
     const cls = v === 2 ? 'no' : '';
@@ -537,19 +569,19 @@ function qCard(q, idx, opts) {
   }).join('');
   const cycLabels = r.c.map((_, i) => `<span>${i + 1}싸이클</span>`).join('');
   const choices = q.choices.map((c, i) => {
-    const isSel = r.sel === i + 1, isAns = q.ans === i + 1;
+    const isSel = curSel === i + 1, isAns = q.ans === i + 1;
     let cls = '';
-    if (r.seen && isAns) cls = 'correct';
-    else if (r.seen && isSel) cls = 'wrong';
+    if (curSolved && isAns) cls = 'correct';
+    else if (curSolved && isSel) cls = 'wrong';
     return `<li data-ch="${i + 1}" class="${cls}"><span class="no">${'①②③④'[i]}</span><span class="tx">${c}</span></li>`;
   }).join('');
   const sol = q.sol || {};
   const steps = (sol.steps || []).map(st => `<div class="step">${st}</div>`).join('');
   const point = (sol.point || []).map(x => `<div class="point">${x}</div>`).join('');
   const vid = q.video || sol.video;
-  const verdict = !r.seen ? '' : `<span class="verdict ${r.sel === q.ans ? 'ok' : 'no'}">${r.sel === q.ans ? '정답' : '오답'}</span>`;
+  const verdict = !curSolved ? '' : `<span class="verdict ${curSel === q.ans ? 'ok' : 'no'}">${curSel === q.ans ? '정답' : '오답'}</span>`;
   const dv = opts && opts.derived ? `<div class="qtagline">${escapeHtml(SUBJ_NAME[q._subj])} · PART ${pad2(q._partNo)} · ${escapeHtml(q.partTitle)}</div>` : '';
-  return `<article class="qcard${r.seen ? ' answered' : ''}" id="q-${q.id}" data-qid="${q.id}" data-part="${q._subj}#${q._partNo}">
+  return `<article class="qcard${curSolved ? ' answered' : ''}" id="q-${q.id}" data-qid="${q.id}" data-part="${q._subj}#${q._partNo}">
     <div class="qhead">
       <div class="qno">${num.slice(0, -1)}<em>${num.slice(-1)}</em></div>
       <div class="mid">
@@ -597,7 +629,7 @@ function viewWrong() {
   const cyc = f.startsWith('c') ? parseInt(f.slice(1), 10) : 0;
   const picked = QALL.filter(q => {
     const r = S.q[q.id];
-    if (f === 'todo') return !r || !r.seen || !r.c[S.cycle - 1];
+    if (f === 'todo') return !r || !r.c[S.cycle - 1];
     if (f === 'all') return true;
     if (cyc) return r && r.c[cyc - 1] === 2;
     return r && r.c.some(v => v === 2);
@@ -918,6 +950,11 @@ function bindCommon() {
     saveState(false);
     $$('.cyclebar .seg button').forEach(x => x.classList.toggle('on', x === b));
     refreshFilterCounts();
+    /* 문제 카드도 그 싸이클 기준으로 다시 그린다 — 새 싸이클에서는 고른 보기·정답 표시가
+       없던 문제로 보이고, 되돌아가면 그 회독에서 고른 답이 그대로 보인다 */
+    const it = spined[S.unit];
+    if (S.view === 'wrong') render();
+    else if (S.view === 'read' && it && it.t === 'quiz') renderQuizList();
     toast(`${S.cycle}싸이클로 기록합니다`);
   });
   $$('#qFilters .fchip').forEach(b => b.onclick = () => {
@@ -957,17 +994,21 @@ function bindCards() {
     if (!q) return;
     $$('.chs li', card).forEach(li => li.onclick = () => {
       const pick = parseInt(li.dataset.ch, 10);
-      const r = S.q[id] || (S.q[id] = { c: [0, 0, 0, 0, 0], sel: 0, seen: 0 });
-      r.sel = pick; r.seen = 1; r.ts = Date.now();
+      const r = S.q[id] || (S.q[id] = blankRec());
+      normRec(r);
+      const cl = S.cycle - 1;
       const ok = pick === q.ans;
-      r.c[S.cycle - 1] = ok ? 1 : 2;
+      r.sels[cl] = pick;
+      r.c[cl] = ok ? 1 : 2;
+      r.sel = pick; r.seen = 1; r.ts = Date.now();   /* 예전 기록 형식과도 맞춰 둔다 */
       saveState();
       refreshCard(card, q);
     });
     $$('.cyc button', card).forEach(b => b.onclick = ev => {
       ev.stopPropagation();
       const i = parseInt(b.dataset.cyc, 10) - 1;
-      const r = S.q[id] || (S.q[id] = { c: [0, 0, 0, 0, 0], sel: 0, seen: 0 });
+      const r = S.q[id] || (S.q[id] = blankRec());
+      normRec(r);
       r.c[i] = (r.c[i] + 1) % 3;
       r.ts = Date.now();
       saveState(); refreshCyc(card, r, i); refreshFilterCounts();
@@ -1007,21 +1048,23 @@ function refreshCyc(card, r, i) {
   b.textContent = v === 1 ? '✓' : (v === 2 ? '✕' : '');
 }
 function refreshCard(card, q) {
-  const r = S.q[q.id];
+  const cl = S.cycle - 1;
+  const r = normRec(S.q[q.id]);
+  const curSel = (r.sels && r.sels[cl]) || 0;
   $$('.chs li', card).forEach(li => {
     const n = parseInt(li.dataset.ch, 10);
-    li.classList.toggle('correct', r.seen && n === q.ans);
-    li.classList.toggle('wrong', r.seen && n === r.sel && n !== q.ans);
+    li.classList.toggle('correct', curSel > 0 && n === q.ans);
+    li.classList.toggle('wrong', curSel > 0 && n === curSel && n !== q.ans);
   });
   const box = $('.sol', card); box.hidden = false;
   const sb = $('.solbtn', card); sb.setAttribute('aria-expanded', 'true'); sb.classList.add('on');
   $('span', sb).textContent = '풀이 접기';
-  card.classList.add('answered');
+  card.classList.toggle('answered', curSel > 0);
   const act = $('.actrow', card);
   let v = $('.verdict', card);
   if (!v) { v = document.createElement('span'); v.className = 'verdict'; act.appendChild(v); }
-  v.className = 'verdict ' + (r.sel === q.ans ? 'ok' : 'no');
-  v.textContent = r.sel === q.ans ? '정답' : '오답';
+  v.className = 'verdict ' + (curSel === q.ans ? 'ok' : 'no');
+  v.textContent = curSel === q.ans ? '정답' : '오답';
   r.c.forEach((_, i) => refreshCyc(card, r, i));
   refreshFilterCounts();
 }
