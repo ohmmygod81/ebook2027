@@ -25,6 +25,7 @@ const S = {
   stars: {},
   theme: 'paper',
   fontScale: 1,
+  pzoom: 1,         // 이론 페이지 배율 (1 = 화면맞춤, 비율 고정 확대·축소)
   cycle: 1,         // 현재 학습 싸이클 1..5
   filters: {},
   lastPage: 1,
@@ -47,7 +48,7 @@ function saveState(sync = true) {
   try {
     localStorage.setItem(LSKEY, JSON.stringify({
       state: { q: S.q, stars: S.stars, theme: S.theme, fontScale: S.fontScale,
-        cycle: S.cycle, filters: S.filters, unit: S.unit, lastPage: S.lastPage }
+        pzoom: S.pzoom, cycle: S.cycle, filters: S.filters, unit: S.unit, lastPage: S.lastPage }
     }));
   } catch (e) { console.warn('save', e); }
   if (sync) scheduleSync();
@@ -290,7 +291,9 @@ function render() {
   $('#pager').hidden = S.view !== 'read';
   $('#foot').hidden = S.view !== 'lib';
   const stage = $('#stage');
-  stage.className = 'view-' + S.view;
+  const curUnit = spined[clamp(S.unit, 0, spined.length - 1)];
+  const paged = S.view === 'read' && !!curUnit && curUnit.t === 'page';
+  stage.className = 'view-' + S.view + (paged ? ' paged' : '');
   const hb = $('#homeBtn'); if (hb) hb.classList.toggle('on', S.view === 'lib');
   const sb = $('#setBtnTop'); if (sb) sb.classList.toggle('on', S.view === 'set');
   if (S.view === 'lib') stage.innerHTML = viewLib();
@@ -377,7 +380,6 @@ function viewPage(it) {
       <span class="t">${escapeHtml(m.partTitle)}</span>
       <span class="n">${it.p}쪽</span>
     </div>` : '';
-  const vert = m ? `<div class="sideflag">${escapeHtml(SUBJ_NAME[m.subj].split('').join(' '))}</div>` : '';
   const back = S.returnTo != null ? `<button class="backchip" id="backChip">← 기출로 돌아가기</button>` : '';
   const keys = part ? (part.keys || []) : [];
   const rail = part ? `<aside class="prail" aria-label="이 페이지 정보">
@@ -401,10 +403,18 @@ function viewPage(it) {
     <div class="pagecol">
       ${head}
       <div class="sheet">
+        <div class="pzbar">
+          <span class="pzlbl">페이지 크기</span>
+          <div class="pzgrp" role="group" aria-label="이론 페이지 크기 조절">
+            <button id="pzOut" aria-label="페이지 축소" title="축소">−</button>
+            <span class="pzval" id="pzVal" aria-live="polite">맞춤</span>
+            <button id="pzIn" aria-label="페이지 확대" title="확대">+</button>
+            <button class="pzfit" id="pzFit" aria-label="화면에 맞추기" title="화면맞춤으로 되돌리기">화면맞춤</button>
+          </div>
+        </div>
         <div class="pagewrap" id="pw">
           <div class="loading" id="pgLoading"><div class="spin"></div><span>${it.p}쪽 불러오는 중…</span></div>
           <img id="pgImg" alt="${it.p}쪽" hidden>
-          ${vert}
         </div>
       </div>
     </div>
@@ -627,7 +637,7 @@ function afterRender() {
       bar.textContent = `${SUBJ_NAME[it.subj]} 기출`;
     }
     renderPager();
-    if (it && it.t === 'page') loadPageInto(it.p);
+    if (it && it.t === 'page') { applyPageZoom(); loadPageInto(it.p); }
     if (it && it.t === 'quiz') renderQuizList();
   } else if (S.view === 'wrong') { bar.textContent = '오답노트'; }
   else if (S.view === 'set') bar.textContent = '설정';
@@ -672,8 +682,86 @@ async function loadPageInto(n) {
 function showPageImage(n, blob) {
   const img = $('#pgImg'), ld = $('#pgLoading');
   if (!img) return;
-  img.onload = () => { img.hidden = false; if (ld) ld.style.display = 'none'; };
+  img.onload = () => { img.hidden = false; if (ld) ld.style.display = 'none'; applyPageZoom(); };
   img.src = memUrl(n, blob);
+}
+
+/* ─────── 이론 페이지 크기 조절 ───────
+   기본은 '화면맞춤'(스크롤 없이 한 장이 전부 보임). − / + 는 맞춤 크기 기준 배율,
+   가로:세로 비율은 원본 그대로 유지하며, 배율은 localStorage(S)에 저장된다. */
+const PZ_STEPS = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.75, 2, 2.5, 3];
+const PZ_MIN = PZ_STEPS[0], PZ_MAX = PZ_STEPS[PZ_STEPS.length - 1];
+
+/* 지금 페이지 상자가 쓸 수 있는 폭·높이 (상단 바 아래 ~ 하단 페이저 위) */
+function pageBox() {
+  const pw = $('#pw'), pager = $('#pager');
+  if (!pw || !pager) return null;
+  const pr = pager.getBoundingClientRect(), wr = pw.getBoundingClientRect();
+  const topDoc = wr.top + (window.scrollY || 0);
+  return {
+    availW: Math.max(80, Math.floor(pw.clientWidth)),
+    availH: Math.max(120, Math.floor(pr.top - 8 - topDoc))
+  };
+}
+
+function applyPageZoom() {
+  const pw = $('#pw'), img = $('#pgImg');
+  if (!pw) return;
+  const box = pageBox();
+  if (!box) return;
+  pw.style.height = box.availH + 'px';
+
+  const atFit = Math.abs(S.pzoom - 1) < 0.001;
+  const val = $('#pzVal'); if (val) val.textContent = atFit ? '맞춤' : Math.round(S.pzoom * 100) + '%';
+  const fitBtn = $('#pzFit'); if (fitBtn) fitBtn.disabled = atFit;
+  const outBtn = $('#pzOut'); if (outBtn) outBtn.disabled = S.pzoom <= PZ_MIN + 0.001;
+  const inBtn = $('#pzIn'); if (inBtn) inBtn.disabled = S.pzoom >= PZ_MAX - 0.001;
+
+  if (!img || !img.naturalWidth) return;
+  const fit = Math.min(box.availW / img.naturalWidth, box.availH / img.naturalHeight);
+  const w = Math.max(40, Math.round(img.naturalWidth * fit * S.pzoom));
+  img.style.maxWidth = 'none';
+  img.style.width = w + 'px';
+  img.style.height = 'auto';          // 원본 비율 그대로 (찌그러짐 없음)
+}
+
+/* 배율 변경: 확대 상태에서는 보던 지점(가운데)을 유지한다 */
+function setPageZoom(z, keep) {
+  const next = clamp(Math.round(z * 1000) / 1000, PZ_MIN, PZ_MAX);
+  const pw = $('#pw');
+  let cx = .5, cy = .5;
+  if (keep && pw) {
+    if (pw.scrollWidth > pw.clientWidth + 1) cx = (pw.scrollLeft + pw.clientWidth / 2) / pw.scrollWidth;
+    if (pw.scrollHeight > pw.clientHeight + 1) cy = (pw.scrollTop + pw.clientHeight / 2) / pw.scrollHeight;
+  }
+  S.pzoom = next;
+  saveState(false);
+  applyPageZoom();
+  if (keep && pw) {
+    if (pw.scrollWidth > pw.clientWidth + 1) pw.scrollLeft = cx * pw.scrollWidth - pw.clientWidth / 2;
+    if (pw.scrollHeight > pw.clientHeight + 1) pw.scrollTop = cy * pw.scrollHeight - pw.clientHeight / 2;
+  }
+}
+
+function pzStep(dir) {
+  let i = PZ_STEPS.findIndex(v => Math.abs(v - S.pzoom) < 0.001);
+  if (i < 0) {
+    i = PZ_STEPS.findIndex(v => v > S.pzoom);
+    if (i < 0) i = PZ_STEPS.length - 1;
+    else if (dir < 0) i = Math.max(0, i - 1);
+  } else {
+    i = clamp(i + dir, 0, PZ_STEPS.length - 1);
+  }
+  setPageZoom(PZ_STEPS[i], true);
+}
+
+let pzResizeTimer = null;
+function onViewportResize() {
+  clearTimeout(pzResizeTimer);
+  pzResizeTimer = setTimeout(() => {
+    const it = spined[S.unit];
+    if (S.view === 'read' && it && it.t === 'page') applyPageZoom();
+  }, 120);
 }
 
 function renderQuizList() {
@@ -708,6 +796,9 @@ function bindCommon() {
   on('#railPrev', () => goPage(-1));
   on('#railNext', () => goPage(1));
   on('#railToc', openDrawer);
+  on('#pzOut', () => pzStep(-1));
+  on('#pzIn', () => pzStep(1));
+  on('#pzFit', () => setPageZoom(1));
   on('#backChip', () => { const u = S.returnTo; S.returnTo = null; if (u != null) { S.unit = u; render(); } });
   on('#clearPages', async () => {
     if (!confirm('기기에 저장한 이론 페이지 이미지를 모두 지울까요? (회독 기록은 남습니다)')) return;
@@ -1005,17 +1096,24 @@ document.addEventListener('DOMContentLoaded', () => {
     if (e.key === 'ArrowLeft' || e.key === 'PageUp') go(-1);
     if (e.key === 'Escape') closeDrawer();
   });
-  let sx = 0, sy = 0, moved = false;
+  let sx = 0, sy = 0, moved = false, inPage = false;
   document.addEventListener('touchstart', e => {
     if (e.touches.length !== 1) return;
     sx = e.touches[0].clientX; sy = e.touches[0].clientY; moved = false;
+    inPage = !!(e.target && e.target.closest && e.target.closest('#pw'));
   }, { passive: true });
   document.addEventListener('touchmove', e => { if (Math.abs(e.touches[0].clientX - sx) > 12) moved = true; }, { passive: true });
   document.addEventListener('touchend', e => {
     if (S.view !== 'read' || !moved) return;
     const it = spined[S.unit];
     if (!it || it.t !== 'page') return;
+    /* 확대해서 페이지 안을 드래그하는 중이면 쪽 넘김 대신 스크롤에 맡긴다 */
+    if (inPage && S.pzoom > 1.001) return;
     const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
     if (Math.abs(dx) > 60 && Math.abs(dy) < 80) go(dx < 0 ? 1 : -1);
   }, { passive: true });
+
+  window.addEventListener('resize', onViewportResize);
+  window.addEventListener('orientationchange', onViewportResize);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', onViewportResize);
 });

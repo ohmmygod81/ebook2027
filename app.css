@@ -57,20 +57,54 @@ img{max-width:100%}
 /* ── 독서 화면 ── */
 /* 하단 고정 페이저에 본문이 가리지 않도록 항상 페이저 높이만큼 아래 여백을 준다 */
 #stage{padding:0 0 calc(var(--pagerh) + 30px + env(safe-area-inset-bottom))}
+/* 이론 페이지 보기: 페이지가 페이저 위에 딱 맞게 계산되므로 아래 여백을 주지 않는다(스크롤 생김 방지) */
+#stage.paged{padding-bottom:0}
 #stage.view-lib{padding-bottom:0}
 #stage.view-set,#stage.view-wrong{padding-bottom:calc(20px + env(safe-area-inset-bottom))}
 #stage.view-read ~ .foot{display:none}
 .sheet{
   max-width:var(--maxw); margin:0 auto; padding:10px 12px 20px;
 }
+/* 페이지 상자: 높이는 JS가 '지금 보이는 영역'에 맞춰 정하고, 넘치면 안에서 스크롤한다 */
 .pagewrap{
   position:relative; background:#fff; border-radius:4px; box-shadow:var(--shadow);
-  border:1px solid var(--line2); overflow:hidden; min-height:60vh;
-  display:flex; align-items:center; justify-content:center;
+  border:1px solid var(--line2); overflow:auto; min-height:0;
+  display:flex; align-items:flex-start; justify-content:flex-start;
+  overscroll-behavior:contain; -webkit-overflow-scrolling:touch
 }
 html.dark .pagewrap, :root.dark .pagewrap{background:#242020}
-.pagewrap img{display:block;width:100%;height:auto}
-.pagewrap.zoom img{width:170%;max-width:none}
+/* margin:auto = 작을 때는 가운데, 클 때는 잘리지 않고 양쪽 다 스크롤 가능 */
+.pagewrap img{display:block;width:100%;height:auto;margin:auto;flex:0 0 auto;box-shadow:0 1px 3px rgba(60,40,35,.10)}
+
+/* ── 이론 페이지 크기 조절 (− 맞춤 +) ── */
+.pzbar{display:flex;align-items:center;gap:10px;justify-content:flex-end;padding:0 1px 8px}
+.pzbar .pzlbl{
+  font-size:11px;font-weight:800;letter-spacing:.06em;color:var(--mut);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+}
+.pzgrp{
+  display:inline-flex;align-items:center;gap:1px;flex:0 0 auto;
+  background:var(--card);border:1px solid var(--line);border-radius:12px;padding:2px;
+  box-shadow:0 1px 1px rgba(60,40,35,.04)
+}
+.pzgrp button{
+  border:0;background:transparent;color:var(--ink2);height:32px;min-width:34px;padding:0 6px;
+  border-radius:9px;font-size:17px;font-weight:800;line-height:1;cursor:pointer;
+  display:grid;place-items:center;font-variant-numeric:tabular-nums
+}
+.pzgrp button:active{background:var(--line2)}
+.pzgrp button:disabled{opacity:.34}
+.pzgrp .pzval{
+  min-width:50px;text-align:center;font-size:12.5px;font-weight:800;color:var(--ink);
+  font-variant-numeric:tabular-nums;letter-spacing:-.02em;padding:0 2px
+}
+.pzgrp .pzfit{
+  width:auto;font-size:12px;font-weight:800;color:var(--coral2);padding:0 10px 0 9px;gap:4px;
+  display:inline-flex;align-items:center;border-left:1px solid var(--line2);border-radius:0 9px 9px 0;
+  margin-left:1px
+}
+.pzgrp .pzfit:disabled{color:var(--mut)}
+@media (max-width:380px){ .pzbar .pzlbl{display:none} .pzgrp{margin-left:auto} }
 .pagewrap .loading{
   position:absolute;inset:0;display:grid;place-items:center;gap:10px;color:var(--mut);font-size:14px;
   background:linear-gradient(180deg,#fff,#FBF6F3)
@@ -486,6 +520,7 @@ html.dark .pagewrap .loading, :root.dark .pagewrap .loading{background:#242020}
   .reader.has-rail .unit-head{padding:12px 2px 8px}
   .reader.has-rail .sheet{padding:0 0 26px; max-width:none}
   .reader.has-rail .pagewrap{min-height:0}
+  .reader.has-rail .pzbar{padding-bottom:7px}
   .prail{
     display:flex; flex-direction:column; gap:10px; align-self:start;
     position:sticky; top:calc(var(--hdr) + env(safe-area-inset-top) + 12px);
