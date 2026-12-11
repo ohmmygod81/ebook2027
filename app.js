@@ -28,10 +28,12 @@ const S = {
   cycle: 1,         // 현재 학습 싸이클 1..5
   filters: {},
   lastPage: 1,
-  returnTo: null
+  returnTo: null,
+  setBack: null
 };
 let spined = [];
 let syncTimer = null;
+let syncLabel = '기기에 저장됨';
 
 function loadState() {
   try {
@@ -56,7 +58,9 @@ async function syncPut() {
     const r = await fetch(SYURL, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ q: S.q, stars: S.stars, unit: S.unit, lastPage: S.lastPage, cycle: S.cycle, at: Date.now() }) });
     const el = $('#syncState');
-    if (el) el.textContent = r.ok ? '아이폰·아이패드 동기화됨' : '기기에만 저장됨';
+    syncLabel = r.ok ? '아이폰·아이패드 동기화됨' : '기기에만 저장됨';
+    if (el) el.textContent = syncLabel;
+    const sv = $('#setSync'); if (sv) sv.textContent = syncLabel;
   } catch (e) { /* offline */ }
 }
 async function syncPull() {
@@ -72,7 +76,9 @@ async function syncPull() {
     }
     if (o.stars) for (const k in o.stars) if (o.stars[k]) S.stars[k] = 1;
     if (merged) { saveState(false); if (S.view === 'read' || S.view === 'wrong') render(); }
-    const el = $('#syncState'); if (el) el.textContent = '아이폰·아이패드 동기화됨';
+    syncLabel = '아이폰·아이패드 동기화됨';
+    const el = $('#syncState'); if (el) el.textContent = syncLabel;
+    const sv = $('#setSync'); if (sv) sv.textContent = syncLabel;
   } catch (e) { /* offline */ }
 }
 
@@ -284,7 +290,9 @@ function render() {
   $('#pager').hidden = S.view !== 'read';
   $('#foot').hidden = S.view !== 'lib';
   const stage = $('#stage');
-  stage.className = '';
+  stage.className = 'view-' + S.view;
+  const hb = $('#homeBtn'); if (hb) hb.classList.toggle('on', S.view === 'lib');
+  const sb = $('#setBtnTop'); if (sb) sb.classList.toggle('on', S.view === 'set');
   if (S.view === 'lib') stage.innerHTML = viewLib();
   else if (S.view === 'read') stage.innerHTML = viewRead();
   else if (S.view === 'wrong') stage.innerHTML = viewWrong();
@@ -363,6 +371,7 @@ function viewRead() {
 
 function viewPage(it) {
   const m = PART_OF_PAGE[it.p];
+  const part = m ? PART[`${m.subj}#${m.part}`] : null;
   const head = m ? `<div class="unit-head">
       <span class="tag">${escapeHtml(SUBJ_NAME[m.subj])}</span>
       <span class="t">${escapeHtml(m.partTitle)}</span>
@@ -370,13 +379,36 @@ function viewPage(it) {
     </div>` : '';
   const vert = m ? `<div class="sideflag">${escapeHtml(SUBJ_NAME[m.subj].split('').join(' '))}</div>` : '';
   const back = S.returnTo != null ? `<button class="backchip" id="backChip">← 기출로 돌아가기</button>` : '';
-  return `${head}
-  <div class="sheet">
-    <div class="pagewrap" id="pw">
-      <div class="loading" id="pgLoading"><div class="spin"></div><span>${it.p}쪽 불러오는 중…</span></div>
-      <img id="pgImg" alt="${it.p}쪽" hidden>
-      ${vert}
+  const keys = part ? (part.keys || []) : [];
+  const rail = part ? `<aside class="prail" aria-label="이 페이지 정보">
+      <div class="rk">${escapeHtml(SUBJ_NAME[m.subj])} · Ch ${pad2(m.ch)}</div>
+      <h3>${escapeHtml(m.partTitle)}</h3>
+      <div class="rm">${escapeHtml(m.chTitle)}<br>${it.p} / ${PDFX.total}쪽</div>
+      <div class="rh">CheatKey</div>
+      ${keys.length
+        ? `<ol>${keys.map(k => `<li><span class="kn">${pad2(k.no)}</span><span>${escapeHtml(k.title)}</span></li>`).join('')}</ol>`
+        : '<div class="rm">이 쪽은 CheatKey 본문이에요.</div>'}
+      ${part.questions.length
+        ? `<button class="btn primary sm rgo" data-quiz="${m.subj}#${m.part}">이 PART 기출 ${part.questions.length}문제 →</button>`
+        : ''}
+      <div class="rnav">
+        <button class="btn sm" id="railPrev">‹ 앞 쪽</button>
+        <button class="btn sm" id="railNext">뒤 쪽 ›</button>
+      </div>
+      <button class="btn ghost sm" id="railToc">목차 열기</button>
+    </aside>` : '';
+  return `<div class="reader${rail ? ' has-rail' : ''}">
+    <div class="pagecol">
+      ${head}
+      <div class="sheet">
+        <div class="pagewrap" id="pw">
+          <div class="loading" id="pgLoading"><div class="spin"></div><span>${it.p}쪽 불러오는 중…</span></div>
+          <img id="pgImg" alt="${it.p}쪽" hidden>
+          ${vert}
+        </div>
+      </div>
     </div>
+    ${rail}
   </div>
   ${back}`;
 }
@@ -395,20 +427,24 @@ function viewQuiz(it) {
     .map(([id, label, n]) => `<button class="fchip${f === id ? ' on' : ''}" data-f="${id}">${label}<span class="badge">${n}</span></button>`).join('');
   const cycSeg = [1, 2, 3, 4, 5].map(i => `<button data-cy="${i}" class="${S.cycle === i ? 'on' : ''}">${i}싸이클</button>`).join('');
   return `<div class="quiz-sec">
-    <div class="quiz-hd">
-      <span class="kh">기출</span>
-      <h2>PART ${pad2(p.no)} · ${escapeHtml(p.title)}</h2>
-      <span class="cnt">${p.questions.length}문제</span>
+    <div class="qtop">
+      <div class="quiz-hd">
+        <span class="kh">기출</span>
+        <h2>PART ${pad2(p.no)} · ${escapeHtml(p.title)}</h2>
+        <span class="cnt">${p.questions.length}문제</span>
+      </div>
+      <div class="quiz-sub">
+        ${escapeHtml(sp.name)} · ${escapeHtml(p.chTitle)} · ${escapeHtml(keyLabel)}
+        <button class="hbtn" data-theory="${p.start}">이론 보기 p.${p.start}</button>
+      </div>
     </div>
-    <div class="quiz-sub">
-      ${escapeHtml(sp.name)} · ${escapeHtml(p.chTitle)} · ${escapeHtml(keyLabel)}
-      <button class="hbtn" data-theory="${p.start}">이론 보기 p.${p.start}</button>
+    <div class="qbar">
+      <div class="cyclebar">
+        <span class="cbl">학습 싸이클</span>
+        <div class="seg cycseg">${cycSeg}</div>
+      </div>
+      <div class="filters" id="qFilters">${chips}</div>
     </div>
-    <div class="cyclebar">
-      <span class="cbl">학습 싸이클</span>
-      <div class="seg cycseg">${cycSeg}</div>
-    </div>
-    <div class="filters" id="qFilters">${chips}</div>
     <div id="qlist"></div>
   </div>`;
 }
@@ -488,15 +524,17 @@ function qCard(q, idx, opts) {
       <button class="star${S.stars[q.id] ? ' on' : ''}" data-star="1" aria-label="별표">${S.stars[q.id] ? '★' : '☆'}</button>
       ${verdict}
     </div>
-    <div class="approach" hidden>
-      <span class="lb">접근법</span>
-      <span><b>${escapeHtml(q.tag || '')}</b> — ${q.approach || '관련 공식을 떠올린 뒤 보기를 비교해 보세요.'}</span>
-    </div>
-    <div class="sol" hidden>
-      <div class="ansbar"><span class="al">정답</span><span class="an">${'①②③④'[q.ans - 1] || ''}</span><span class="av">${sol.ans || ''}</span></div>
-      ${steps}
-      ${point}
-      ${vid ? `<a class="vlink" href="${vid}" target="_blank" rel="noopener">▶ 영상 해설 바로가기</a>` : ''}
+    <div class="qbody">
+      <div class="approach" hidden>
+        <span class="lb">접근법</span>
+        <span><b>${escapeHtml(q.tag || '')}</b> — ${q.approach || '관련 공식을 떠올린 뒤 보기를 비교해 보세요.'}</span>
+      </div>
+      <div class="sol" hidden>
+        <div class="ansbar"><span class="al">정답</span><span class="an">${'①②③④'[q.ans - 1] || ''}</span><span class="av">${sol.ans || ''}</span></div>
+        ${steps}
+        ${point}
+        ${vid ? `<a class="vlink" href="${vid}" target="_blank" rel="noopener">▶ 영상 해설 바로가기</a>` : ''}
+      </div>
     </div>
     <div class="qfoot">
       <button class="hbtn" data-theory="${PART[`${q._subj}#${q._partNo}`].start}">이론 ${PART[`${q._subj}#${q._partNo}`].start}쪽</button>
@@ -546,6 +584,11 @@ function viewWrong() {
 /* ── 설정 ── */
 function viewSet() {
   const t = S.theme === 'dark' ? 'dark' : 'paper';
+  const bk = S.setBack && S.setBack.view !== 'set' ? S.setBack : null;
+  const backLabel = bk ? (bk.view === 'lib' ? '← 서재로 돌아가기'
+    : bk.view === 'wrong' ? '← 오답노트로 돌아가기'
+    : bk.view === 'read' ? (spined[bk.unit] && spined[bk.unit].t === 'quiz' ? '← 기출로 돌아가기' : `← ${bk.unit && spined[bk.unit] && spined[bk.unit].t === 'page' ? spined[bk.unit].p + '쪽' : '이론'}으로 돌아가기`)
+    : '← 돌아가기') : '← 돌아가기';
   return `<div class="sheet-card">
     <div class="quiz-hd"><span class="kh">설정</span><h2>읽기 설정</h2></div>
     <div class="set-row"><b>화면</b>
@@ -560,6 +603,7 @@ function viewSet() {
         <button data-f="1.16" class="${S.fontScale == 1.16 ? 'on' : ''}">아주 크게</button>
       </span></div>
     <div class="set-row"><b>PDF 페이지 이미지</b><span class="subj-pct">${PDFX.done.size}/${PDFX.total}</span></div>
+    <div class="set-row"><b>동기화</b><span class="subj-pct" id="setSync">${escapeHtml(syncLabel)}</span></div>
     <div class="btnrow">
       <button class="btn" id="reconnectBtn2">PDF 다시 연결</button>
       <button class="btn ghost" id="clearPages">이미지 캐시 비우기</button>
@@ -567,7 +611,7 @@ function viewSet() {
     <p class="lib-sub" style="font-size:12px;margin-top:14px">
       회독 기록은 이 기기에 저장되고, 아이폰·아이패드가 같은 경로로 맞춰집니다.<br>
       브라우저 데이터를 지우면 회독 기록과 PDF 캐시가 함께 사라집니다.</p>
-    <div class="btnrow"><button class="btn ghost sm" id="backBtn">← 돌아가기</button></div>
+    <div class="btnrow"><button class="btn ghost sm" id="backBtn">${backLabel}</button></div>
   </div>`;
 }
 
@@ -651,9 +695,19 @@ function bindCommon() {
   on('#resumeBtn', () => { S.view = 'read'; render(); });
   on('#tocBtn2', openDrawer);
   on('#reconnectBtn', () => { setupRequested = true; render(); });
-  on('#setBtn', () => { S.view = 'set'; render(); });
-  on('#backBtn', () => { S.view = 'lib'; render(); });
+  on('#setBtn', () => openSettings());
+  on('#setBtnTop', () => openSettings());
+  on('#homeBtn', () => goHome());
+  on('#backBtn', () => {
+    const bk = S.setBack;
+    S.setBack = null;
+    if (bk && bk.view && bk.view !== 'set') { S.view = bk.view; if (bk.unit != null) S.unit = bk.unit; render(); }
+    else { S.view = 'lib'; render(); }
+  });
   on('#reconnectBtn2', () => { setupRequested = true; S.view = 'lib'; render(); });
+  on('#railPrev', () => goPage(-1));
+  on('#railNext', () => goPage(1));
+  on('#railToc', openDrawer);
   on('#backChip', () => { const u = S.returnTo; S.returnTo = null; if (u != null) { S.unit = u; render(); } });
   on('#clearPages', async () => {
     if (!confirm('기기에 저장한 이론 페이지 이미지를 모두 지울까요? (회독 기록은 남습니다)')) return;
@@ -832,6 +886,37 @@ function go(delta) {
   S.unit = n;
   const it = spined[n];
   if (it.t === 'page') { S.lastPage = it.p; queueCurrent(it.p); }
+  saveState();
+  render();
+}
+
+/* 책장 넘김 도우미: 실제 쪽 단위로 이동 */
+function goPage(delta) {
+  const it = spined[S.unit];
+  if (it && it.t === 'page') {
+    const u = unitOfPage(it.p + delta);
+    if (u >= 0) {
+      S.lastPage = it.p + delta;
+      S.unit = u; queueCurrent(it.p + delta); saveState(); render(); return;
+    }
+    return;
+  }
+  go(delta);
+}
+
+/* 설정: 어느 화면에서든 열고, 원래 화면으로 돌아온다 */
+function openSettings() {
+  if (S.view !== 'set') S.setBack = { view: S.view, unit: S.unit };
+  closeDrawer();
+  S.view = 'set';
+  render();
+}
+
+/* 항상 첫 화면(서재)으로 */
+function goHome() {
+  closeDrawer(); closeZoom();
+  S.setBack = null; S.returnTo = null;
+  S.view = 'lib';
   saveState();
   render();
 }

@@ -7,6 +7,7 @@
   --maxw:880px;
   --hdr:56px;
   --tap:44px;
+  --pagerh:66px;
 }
 @media (prefers-color-scheme: dark){
   :root.auto-dark{
@@ -34,8 +35,8 @@ img{max-width:100%}
 
 /* ── 상단 바 ── */
 .bar{
-  position:sticky; top:0; z-index:40; display:flex; align-items:center; gap:6px;
-  padding:calc(6px + env(safe-area-inset-top)) 10px 6px;
+  position:sticky; top:0; z-index:40; display:flex; align-items:center; gap:2px;
+  padding:calc(6px + env(safe-area-inset-top)) 8px 6px;
   background:color-mix(in srgb, var(--paper) 92%, transparent);
   -webkit-backdrop-filter:saturate(180%) blur(14px); backdrop-filter:saturate(180%) blur(14px);
   border-bottom:1px solid var(--line);
@@ -46,14 +47,19 @@ img{max-width:100%}
   color:var(--ink2);border-radius:11px;cursor:pointer
 }
 .icon-btn:active{background:var(--line2)}
-.bar-title{min-width:0;flex:1 1 auto;text-align:center}
+.icon-btn.on{color:var(--coral);background:var(--pink2)}
+.bar-title{min-width:0;flex:1 1 auto;text-align:center;padding:0 2px}
 .bar-title .kick{display:block;font-size:10px;letter-spacing:.18em;font-weight:800;color:var(--coral);line-height:1.2}
 .bar-title h1{margin:0;font-size:15.5px;font-weight:800;letter-spacing:-.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .progressbar{position:fixed;left:0;right:0;top:calc(var(--hdr) + env(safe-area-inset-top));height:2px;background:var(--line2);z-index:39}
 .progressbar i{display:block;height:100%;width:0;background:var(--coral);transition:width .3s}
 
 /* ── 독서 화면 ── */
-.stage{padding:0 0 96px}
+/* 하단 고정 페이저에 본문이 가리지 않도록 항상 페이저 높이만큼 아래 여백을 준다 */
+#stage{padding:0 0 calc(var(--pagerh) + 30px + env(safe-area-inset-bottom))}
+#stage.view-lib{padding-bottom:0}
+#stage.view-set,#stage.view-wrong{padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+#stage.view-read ~ .foot{display:none}
 .sheet{
   max-width:var(--maxw); margin:0 auto; padding:10px 12px 20px;
 }
@@ -457,4 +463,139 @@ html.dark .pagewrap .loading, :root.dark .pagewrap .loading{background:#242020}
 @media (min-width:700px){
   .qcard figure svg{max-width:560px}
   .qcard figure img{max-width:560px}
+}
+
+/* ─────────────────────────────────────────────────────────────
+   v4: 홈·설정 상시 버튼 / 방향(가로·세로)별 레이아웃 / 본문 하단 잘림 방지
+   ───────────────────────────────────────────────────────────── */
+
+/* 이론 페이지 · 본문: 어떤 컨테이너에도 잘리지 않게 */
+.pagewrap{min-height:36vh; overflow:hidden}
+.pagewrap img{border-radius:2px}
+.reader{max-width:var(--maxw); margin:0 auto}
+.pagecol{min-width:0}
+.prail{display:none}
+
+/* ── 태블릿 가로: 본문 + 사이드 레일 ── */
+@media (orientation:landscape) and (min-width:900px){
+  :root{--maxw:1280px}
+  .reader.has-rail{
+    display:grid; grid-template-columns:minmax(0,1fr) 300px; column-gap:18px;
+    align-items:start; padding:0 16px
+  }
+  .reader.has-rail .unit-head{padding:12px 2px 8px}
+  .reader.has-rail .sheet{padding:0 0 26px; max-width:none}
+  .reader.has-rail .pagewrap{min-height:0}
+  .prail{
+    display:flex; flex-direction:column; gap:10px; align-self:start;
+    position:sticky; top:calc(var(--hdr) + env(safe-area-inset-top) + 12px);
+    max-height:calc(100dvh - var(--hdr) - var(--pagerh) - 46px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    overflow-y:auto; -webkit-overflow-scrolling:touch;
+    background:var(--card); border:1px solid var(--line); border-radius:16px;
+    box-shadow:var(--shadow); padding:16px 16px 14px
+  }
+}
+.prail .rk{font-size:10.5px;font-weight:900;letter-spacing:.14em;color:var(--coral)}
+.prail h3{margin:1px 0 0;font-size:19px;font-weight:900;letter-spacing:-.035em;line-height:1.3}
+.prail .rm{font-size:11.5px;color:var(--mut);line-height:1.45}
+.prail .rh{display:flex;align-items:center;gap:8px;margin:6px 0 0;font-size:10.5px;font-weight:900;letter-spacing:.1em;color:var(--mut)}
+.prail .rh:after{content:"";flex:1 1 auto;height:1px;background:var(--line)}
+.prail ol{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:7px}
+.prail ol li{display:flex;gap:8px;font-size:13.5px;line-height:1.42;color:var(--ink2)}
+.prail ol li .kn{flex:0 0 auto;color:var(--coral);font-weight:900;font-variant-numeric:tabular-nums;font-size:12px;padding-top:2px}
+.prail ol li.none{color:var(--mut);font-size:12.5px}
+.prail .rnav{display:flex;gap:8px;margin-top:2px}
+.prail .rnav .btn{flex:1 1 0;justify-content:center}
+.prail .rgo{justify-content:center}
+.prail .btn{width:100%}
+
+/* ── 기출(문제 카드) 가로 배치: 왼쪽 지문·보기 / 오른쪽 그림·해설 ── */
+@media (orientation:landscape) and (min-width:1000px){
+  .quiz-sec{max-width:1280px}
+  .qcard{display:grid; grid-template-columns:minmax(0,1.24fr) minmax(320px,.86fr); column-gap:24px; align-items:start}
+  .qcard > .qhead{grid-column:1 / -1; grid-row:1}
+  .qcard > .qtext{grid-column:1; grid-row:2}
+  .qcard > figure{grid-column:2; grid-row:2; align-self:start; margin:10px 0 0}
+  .qcard > .chs{grid-column:1; grid-row:3}
+  .qcard > .qbody{grid-column:2; grid-row:3; align-self:start; min-width:0}
+  .qcard > .actrow{grid-column:1 / -1; grid-row:4}
+  .qcard > .qfoot{grid-column:1 / -1; grid-row:5}
+  .qcard figure svg{max-height:min(34vh,340px)}
+  .qcard figure img{max-height:min(34vh,340px)}
+  .qcard .qtext{margin-top:10px}
+  .qcard .qbody .approach{margin-top:0;padding-top:0;border-top:0}
+  .qcard .qbody .sol{margin-top:10px}
+  .qcard .qbody .sol .step p{font-size:14.5px}
+}
+.qbody{display:block}
+
+/* ── 아이폰 세로: 상단 바 4버튼 + 한 손 조작 ── */
+@media (max-width:430px){
+  .bar{padding-left:6px;padding-right:6px}
+  .icon-btn{width:38px;height:38px}
+  .bar-title .kick{font-size:9px;letter-spacing:.14em}
+  .bar-title h1{font-size:14.5px}
+}
+
+/* ── 아이폰 가로(높이 짧음): 바·페이저를 낮게 ── */
+@media (orientation:landscape) and (max-height:520px){
+  :root{--pagerh:54px;--hdr:44px}
+  .bar{padding-top:calc(2px + env(safe-area-inset-top));padding-bottom:2px}
+  .icon-btn{width:36px;height:36px}
+  .bar-title .kick{display:none}
+  .pager{bottom:calc(6px + env(safe-area-inset-bottom));padding:2px 4px}
+  .pager .pg{height:40px;width:46px;font-size:23px}
+  .sheet{padding:4px 8px 16px}
+  .reader.has-rail{grid-template-columns:minmax(0,1fr)}
+  .prail{display:none}
+}
+
+/* ── v4-2: 기출 한 문제가 한 화면에 들어오도록 압축 ── */
+.quiz-sec{margin:18px auto 10px}
+.qtop{display:block}
+.quiz-hd{margin:0 2px 2px}
+.quiz-sub{margin:0 2px 7px}
+.cyclebar{padding:0 2px 6px}
+.filters{padding:1px 2px 8px}
+.qcard{padding:15px 14px 13px}
+.qtext{margin:10px 0 0}
+.qcard figure{margin:10px 0 2px}
+.qcard figure svg{max-height:min(30vh,300px);height:auto}
+.qcard figure img{max-height:min(30vh,300px);width:auto}
+.chs{margin:10px 0 0;gap:7px}
+.chs li{padding:9px 11px;min-height:46px}
+.actrow{margin-top:9px;gap:7px}
+.qfoot{margin-top:8px}
+.qcard .qbody .sol{margin-top:10px;padding:13px}
+
+/* 넓은 가로: 제목 줄을 한 줄로 묶어 세로 공간 확보 */
+@media (orientation:landscape) and (min-width:1000px){
+  .qtop{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .qtop .quiz-hd{margin:0}
+  .qtop .quiz-sub{margin:0;display:flex;align-items:center;gap:8px;min-width:0}
+  .qtop .quiz-sub .hbtn{margin-left:2px}
+  .quiz-sec{padding:0 16px}
+}
+
+/* ── v4-3: 싸이클 · 필터를 한 줄로 (가로/태블릿) ── */
+.qbar{display:block}
+@media (min-width:600px){
+  .qbar{display:flex;align-items:center;gap:12px}
+  .qbar .cyclebar{flex:0 0 auto;padding:0}
+  .qbar .filters{flex:1 1 auto;min-width:0;padding:0 0 2px}
+}
+
+/* ── v4-4: 아이폰 화면에서도 한 문제가 최대한 한 화면에 ── */
+@media (min-width:360px){
+  .qbar{display:flex;align-items:center;gap:8px}
+  .qbar .cyclebar{flex:0 0 auto;padding:0}
+  .qbar .filters{flex:1 1 auto;min-width:0;padding:0 0 2px}
+  .qbar .cbl{display:none}
+  .cyclebar .seg button{padding:6px 8px;font-size:11.5px}
+}
+@media (max-width:430px){
+  .qcard figure svg{max-height:28vh}
+  .qcard figure img{max-height:28vh}
+  .chs li{min-height:44px}
+  .quiz-hd h2{font-size:16.5px}
 }
