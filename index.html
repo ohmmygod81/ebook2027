@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="app.css?v=20261211b">
+<link rel="stylesheet" href="app.css?v=20261211c">
 </head>
 <body>
 
@@ -44,6 +44,12 @@
   <div class="pgmid">
     <span id="pgLabel">9 / 360</span>
     <span id="pgMeta" class="pgmeta"></span>
+  </div>
+  <div class="pzgrp" id="pzGrp" role="group" aria-label="페이지 크기 조절" hidden>
+    <button id="pzOut" aria-label="페이지 축소" title="축소">−</button>
+    <span class="pzval" id="pzVal" aria-live="polite">맞춤</span>
+    <button id="pzIn" aria-label="페이지 확대" title="확대">+</button>
+    <button class="pzfit" id="pzFit" aria-label="화면에 맞추기" title="화면맞춤으로 되돌리기">화면맞춤</button>
   </div>
   <button id="nextBtn" class="pg next" aria-label="다음">›</button>
 </nav>
@@ -88,7 +94,7 @@
 </footer>
 
 <script src="pdfjs.min.js"></script>
-<script src="data.js?v=20261211b"></script>
-<script src="app.js?v=20261211b"></script>
+<script src="data.js?v=20261211c"></script>
+<script src="app.js?v=20261211c"></script>
 </body>
 </html>

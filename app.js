@@ -26,6 +26,7 @@ const S = {
   theme: 'paper',
   fontScale: 1,
   pzoom: 1,         // 이론 페이지 배율 (1 = 화면맞춤, 비율 고정 확대·축소)
+  pzTs: 0,          // 배율을 마지막으로 바꾼 시각 (기기 간 병합용)
   cycle: 1,         // 현재 학습 싸이클 1..5
   filters: {},
   lastPage: 1,
@@ -42,13 +43,16 @@ function loadState() {
     if (!raw) return;
     const o = JSON.parse(raw);
     Object.assign(S, o.state || {});
+    /* 저장값이 깨져 있어도 배율은 늘 쓸 수 있는 범위로 */
+    S.pzoom = clamp(Number(S.pzoom) || 1, PZ_MIN, PZ_MAX);
+    S.pzTs = Number(S.pzTs) || 0;
   } catch (e) { console.warn('state load', e); }
 }
 function saveState(sync = true) {
   try {
     localStorage.setItem(LSKEY, JSON.stringify({
       state: { q: S.q, stars: S.stars, theme: S.theme, fontScale: S.fontScale,
-        pzoom: S.pzoom, cycle: S.cycle, filters: S.filters, unit: S.unit, lastPage: S.lastPage }
+        pzoom: S.pzoom, pzTs: S.pzTs, cycle: S.cycle, filters: S.filters, unit: S.unit, lastPage: S.lastPage }
     }));
   } catch (e) { console.warn('save', e); }
   if (sync) scheduleSync();
@@ -63,7 +67,32 @@ async function syncPut() {
     if (el) el.textContent = syncLabel;
     const sv = $('#setSync'); if (sv) sv.textContent = syncLabel;
   } catch (e) { /* offline */ }
+  syncPutZoom();
 }
+/* 페이지 배율은 회독 기록과 다른 칸에 따로 적는다.
+   (혹시 이 칸의 규칙이 막혀도 회독 동기화에는 영향이 없게) */
+const PZURL = SYURL.replace('choi_ebook.json', 'choi_ebook_pz.json');
+async function syncPutZoom() {
+  try {
+    await fetch(PZURL, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pzoom: S.pzoom, pzTs: S.pzTs }) });
+  } catch (e) { /* offline */ }
+}
+async function syncPullZoom() {
+  try {
+    const r = await fetch(PZURL, { cache: 'no-store' });
+    if (!r.ok) return;
+    const o = await r.json();
+    /* 이 기기에 배율 기록이 아직 없을 때(저장이 날아갔거나 새 기기)만 따른다 */
+    if (!o || !o.pzoom || S.pzTs || !(o.pzTs > 0)) return;
+    S.pzoom = clamp(o.pzoom, PZ_MIN, PZ_MAX);
+    S.pzTs = o.pzTs;
+    saveState(false);
+    const it = spined[S.unit];
+    if (S.view === 'read' && it && it.t === 'page') render();
+  } catch (e) { /* offline */ }
+}
+
 async function syncPull() {
   try {
     const r = await fetch(SYURL, { cache: 'no-store' });
@@ -300,8 +329,9 @@ function render() {
   else if (S.view === 'read') stage.innerHTML = viewRead();
   else if (S.view === 'wrong') stage.innerHTML = viewWrong();
   else if (S.view === 'set') stage.innerHTML = viewSet();
-  afterRender();
+  /* 스크롤을 먼저 0으로 돌린 뒤에 잰다 — 스크롤 위치가 남아 있으면 페이지 상자의 가용 높이를 잘못 재게 된다 */
   window.scrollTo(0, 0);
+  afterRender();
 }
 
 let hasPdfCache = false, setupRequested = false;
@@ -375,10 +405,9 @@ function viewRead() {
 function viewPage(it) {
   const m = PART_OF_PAGE[it.p];
   const part = m ? PART[`${m.subj}#${m.part}`] : null;
-  const head = m ? `<div class="unit-head">
+  const head = m ? `<div class="pghead">
       <span class="tag">${escapeHtml(SUBJ_NAME[m.subj])}</span>
       <span class="t">${escapeHtml(m.partTitle)}</span>
-      <span class="n">${it.p}쪽</span>
     </div>` : '';
   const back = S.returnTo != null ? `<button class="backchip" id="backChip">← 기출로 돌아가기</button>` : '';
   const keys = part ? (part.keys || []) : [];
@@ -403,15 +432,6 @@ function viewPage(it) {
     <div class="pagecol">
       ${head}
       <div class="sheet">
-        <div class="pzbar">
-          <span class="pzlbl">페이지 크기</span>
-          <div class="pzgrp" role="group" aria-label="이론 페이지 크기 조절">
-            <button id="pzOut" aria-label="페이지 축소" title="축소">−</button>
-            <span class="pzval" id="pzVal" aria-live="polite">맞춤</span>
-            <button id="pzIn" aria-label="페이지 확대" title="확대">+</button>
-            <button class="pzfit" id="pzFit" aria-label="화면에 맞추기" title="화면맞춤으로 되돌리기">화면맞춤</button>
-          </div>
-        </div>
         <div class="pagewrap" id="pw">
           <div class="loading" id="pgLoading"><div class="spin"></div><span>${it.p}쪽 불러오는 중…</span></div>
           <img id="pgImg" alt="${it.p}쪽" hidden>
@@ -637,7 +657,7 @@ function afterRender() {
       bar.textContent = `${SUBJ_NAME[it.subj]} 기출`;
     }
     renderPager();
-    if (it && it.t === 'page') { applyPageZoom(); loadPageInto(it.p); }
+    if (it && it.t === 'page') { schedulePageZoom(); loadPageInto(it.p); }
     if (it && it.t === 'quiz') renderQuizList();
   } else if (S.view === 'wrong') { bar.textContent = '오답노트'; }
   else if (S.view === 'set') bar.textContent = '설정';
@@ -647,8 +667,10 @@ function afterRender() {
 
 function renderPager() {
   const it = spined[S.unit];
-  const lab = $('#pgLabel'), meta = $('#pgMeta');
+  const lab = $('#pgLabel'), meta = $('#pgMeta'), pzg = $('#pzGrp');
   if (!it) return;
+  /* 배율 조절은 이론 페이지만 (기출 화면에서는 감춤) */
+  if (pzg) pzg.hidden = it.t !== 'page';
   if (it.t === 'page') {
     lab.textContent = `${it.p} / ${PDFX.total}`;
     meta.textContent = pdfDoc ? `준비 ${PDFX.done.size}/${PDFX.total}쪽` : (hasPdfCache ? 'PDF 여는 중' : 'PDF 대기');
@@ -682,7 +704,11 @@ async function loadPageInto(n) {
 function showPageImage(n, blob) {
   const img = $('#pgImg'), ld = $('#pgLoading');
   if (!img) return;
-  img.onload = () => { img.hidden = false; if (ld) ld.style.display = 'none'; applyPageZoom(); };
+  img.onload = () => {
+    img.hidden = false;
+    schedulePageZoom();
+    if (ld) ld.style.display = 'none';
+  };
   img.src = memUrl(n, blob);
 }
 
@@ -692,16 +718,27 @@ function showPageImage(n, blob) {
 const PZ_STEPS = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.75, 2, 2.5, 3];
 const PZ_MIN = PZ_STEPS[0], PZ_MAX = PZ_STEPS[PZ_STEPS.length - 1];
 
-/* 지금 페이지 상자가 쓸 수 있는 폭·높이 (상단 바 아래 ~ 하단 페이저 위) */
+/* 지금 페이지 상자가 쓸 수 있는 폭·높이 (상단 바 아래 ~ 하단 페이저 위)
+   두 값을 모두 '뷰포트 기준'getBoundingClientRect로 재서 차이를 낸다.
+   (예전에는 페이지 상자만 문서 좌표(top+scrollY)로 바꾸고 페이저는 뷰포트 좌표로 둬서,
+    스크롤이 조금이라도 남아 있으면 가용 높이가 줄어 배율이 달라 보였다.) */
 function pageBox() {
   const pw = $('#pw'), pager = $('#pager');
   if (!pw || !pager) return null;
   const pr = pager.getBoundingClientRect(), wr = pw.getBoundingClientRect();
-  const topDoc = wr.top + (window.scrollY || 0);
+  const top = Math.max(0, Math.floor(wr.top));
   return {
     availW: Math.max(80, Math.floor(pw.clientWidth)),
-    availH: Math.max(120, Math.floor(pr.top - 8 - topDoc))
+    availH: Math.max(120, Math.floor(pr.top - PAGE_GAP - top))
   };
+}
+const PAGE_GAP = 6;
+
+function updatePzControls(atFit) {
+  const val = $('#pzVal'); if (val) val.textContent = atFit ? '맞춤' : Math.round(S.pzoom * 100) + '%';
+  const fitBtn = $('#pzFit'); if (fitBtn) fitBtn.disabled = atFit;
+  const outBtn = $('#pzOut'); if (outBtn) outBtn.disabled = S.pzoom <= PZ_MIN + 0.001;
+  const inBtn = $('#pzIn'); if (inBtn) inBtn.disabled = S.pzoom >= PZ_MAX - 0.001;
 }
 
 function applyPageZoom() {
@@ -709,38 +746,49 @@ function applyPageZoom() {
   if (!pw) return;
   const box = pageBox();
   if (!box) return;
+
+  /* 확대 상태에서 다시 재는 경우(회전·리사이즈·재시작) 보던 지점을 유지 */
+  let cx = null, cy = null;
+  if (pw.scrollWidth > pw.clientWidth + 1) cx = (pw.scrollLeft + pw.clientWidth / 2) / pw.scrollWidth;
+  if (pw.scrollHeight > pw.clientHeight + 1) cy = (pw.scrollTop + pw.clientHeight / 2) / pw.scrollHeight;
+
   pw.style.height = box.availH + 'px';
+  updatePzControls(Math.abs(S.pzoom - 1) < 0.001);
 
-  const atFit = Math.abs(S.pzoom - 1) < 0.001;
-  const val = $('#pzVal'); if (val) val.textContent = atFit ? '맞춤' : Math.round(S.pzoom * 100) + '%';
-  const fitBtn = $('#pzFit'); if (fitBtn) fitBtn.disabled = atFit;
-  const outBtn = $('#pzOut'); if (outBtn) outBtn.disabled = S.pzoom <= PZ_MIN + 0.001;
-  const inBtn = $('#pzIn'); if (inBtn) inBtn.disabled = S.pzoom >= PZ_MAX - 0.001;
+  if (img && img.naturalWidth) {
+    const fit = Math.min(box.availW / img.naturalWidth, box.availH / img.naturalHeight);
+    const w = Math.max(40, Math.round(img.naturalWidth * fit * S.pzoom));
+    img.style.maxWidth = 'none';
+    img.style.width = w + 'px';
+    img.style.height = 'auto';          // 원본 비율 그대로 (찌그러짐 없음)
+  }
 
-  if (!img || !img.naturalWidth) return;
-  const fit = Math.min(box.availW / img.naturalWidth, box.availH / img.naturalHeight);
-  const w = Math.max(40, Math.round(img.naturalWidth * fit * S.pzoom));
-  img.style.maxWidth = 'none';
-  img.style.width = w + 'px';
-  img.style.height = 'auto';          // 원본 비율 그대로 (찌그러짐 없음)
+  if (cx != null && pw.scrollWidth > pw.clientWidth + 1) pw.scrollLeft = cx * pw.scrollWidth - pw.clientWidth / 2;
+  if (cy != null && pw.scrollHeight > pw.clientHeight + 1) pw.scrollTop = cy * pw.scrollHeight - pw.clientHeight / 2;
+}
+
+/* 레이아웃이 늦게 확정되는 곳(iOS 사파리의 상태바·툴바, 글꼴, 이미지 디코딩)에서도
+   같은 배율로 수렴하도록 여러 번 다시 잰다. 마지막 회차 값이 남는다. */
+let pzTimers = [];
+function schedulePageZoom() {
+  pzTimers.forEach(clearTimeout);
+  pzTimers = [];
+  const run = () => {
+    if (document.visibilityState === 'hidden') return;
+    const it = spined[S.unit];
+    if (S.view === 'read' && it && it.t === 'page') applyPageZoom();
+  };
+  run();
+  [60, 220, 700].forEach(ms => pzTimers.push(setTimeout(run, ms)));
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(run).catch(() => {});
 }
 
 /* 배율 변경: 확대 상태에서는 보던 지점(가운데)을 유지한다 */
-function setPageZoom(z, keep) {
-  const next = clamp(Math.round(z * 1000) / 1000, PZ_MIN, PZ_MAX);
-  const pw = $('#pw');
-  let cx = .5, cy = .5;
-  if (keep && pw) {
-    if (pw.scrollWidth > pw.clientWidth + 1) cx = (pw.scrollLeft + pw.clientWidth / 2) / pw.scrollWidth;
-    if (pw.scrollHeight > pw.clientHeight + 1) cy = (pw.scrollTop + pw.clientHeight / 2) / pw.scrollHeight;
-  }
-  S.pzoom = next;
-  saveState(false);
+function setPageZoom(z) {
+  S.pzoom = clamp(Math.round(z * 1000) / 1000, PZ_MIN, PZ_MAX);
+  S.pzTs = Date.now();          // 기기끼리 마지막에 맞춘 배율을 이긴 것으로 본다
+  saveState();
   applyPageZoom();
-  if (keep && pw) {
-    if (pw.scrollWidth > pw.clientWidth + 1) pw.scrollLeft = cx * pw.scrollWidth - pw.clientWidth / 2;
-    if (pw.scrollHeight > pw.clientHeight + 1) pw.scrollTop = cy * pw.scrollHeight - pw.clientHeight / 2;
-  }
 }
 
 function pzStep(dir) {
@@ -752,7 +800,7 @@ function pzStep(dir) {
   } else {
     i = clamp(i + dir, 0, PZ_STEPS.length - 1);
   }
-  setPageZoom(PZ_STEPS[i], true);
+  setPageZoom(PZ_STEPS[i]);
 }
 
 let pzResizeTimer = null;
@@ -760,7 +808,7 @@ function onViewportResize() {
   clearTimeout(pzResizeTimer);
   pzResizeTimer = setTimeout(() => {
     const it = spined[S.unit];
-    if (S.view === 'read' && it && it.t === 'page') applyPageZoom();
+    if (S.view === 'read' && it && it.t === 'page') schedulePageZoom();
   }, 120);
 }
 
@@ -1051,6 +1099,7 @@ async function boot() {
     } catch (e) { console.warn('auto open', e); }
   }
   syncPull();
+  if (!S.pzTs) syncPullZoom();
   setInterval(() => { if (document.visibilityState === 'visible') syncPull(); }, 60000);
 }
 
@@ -1116,4 +1165,11 @@ document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('resize', onViewportResize);
   window.addEventListener('orientationchange', onViewportResize);
   if (window.visualViewport) window.visualViewport.addEventListener('resize', onViewportResize);
+  /* 앱을 다시 켜거나 다른 앱에 다녀온 뒤에도 배율·크기를 다시 맞춘다 */
+  window.addEventListener('pageshow', onViewportResize);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') onViewportResize(); });
+  window.addEventListener('scroll', () => {
+    const st = $('#stage');
+    if (S.view === 'read' && st && st.classList.contains('paged') && window.scrollY) window.scrollTo(0, 0);
+  }, { passive: true });
 });
