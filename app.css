@@ -238,7 +238,8 @@ html.dark .pagewrap img, :root.dark .pagewrap img{box-shadow:0 3px 16px rgba(0,0
   min-height:24px;cursor:pointer;letter-spacing:-.02em
 }
 .pghead .gchip b{color:var(--coral2);font-weight:900;font-variant-numeric:tabular-nums}
-.pghead .gchip:active{background:var(--pink2);border-color:var(--pink)}
+.pghead .gchip.back{color:var(--coral2);border-color:var(--pink);background:var(--pink2)}
+:root.dark .pghead .gchip.back, html.dark .pghead .gchip.back{color:#F0A9A2;border-color:#4A3A38;background:#2A2221}
 :root.dark .pghead .gchip, html.dark .pghead .gchip{background:#241F1E;border-color:#413937;color:#E7DFDB}
 /* 머리줄 안의 페이지 크기 조절은 낮고 좁게 */
 .pghead .pzgrp{flex:0 0 auto}
@@ -484,11 +485,6 @@ html.dark .pagewrap img, :root.dark .pagewrap img{box-shadow:0 3px 16px rgba(0,0
 
 /* ── v3 추가: CheatKey 흐름 · 2단계 가림 ── */
 .subj-meta{margin-top:7px;font-size:11.5px;color:var(--mut)}
-.backchip{
-  position:fixed;left:50%;transform:translateX(-50%);bottom:calc(54px + env(safe-area-inset-bottom));
-  z-index:36;border:1px solid var(--line);background:var(--card);color:var(--ink2);
-  border-radius:999px;padding:9px 15px;font-size:12.5px;font-weight:800;box-shadow:var(--shadow);cursor:pointer
-}
 .cyclebar{display:flex;align-items:center;gap:10px;padding:2px 2px 8px}
 .cyclebar .cbl{font-size:11.5px;font-weight:800;color:var(--mut);letter-spacing:.02em;flex:0 0 auto}
 .cyclebar .seg{flex:0 0 auto}

@@ -417,13 +417,15 @@ function viewPage(it) {
       </div>`;
   const gq = (part && part.questions.length)
     ? `<button class="gchip" data-quiz="${m.subj}#${m.part}" aria-label="이 PART 기출 ${part.questions.length}문제로 이동">기출 <b>${part.questions.length}</b> →</button>` : '';
+  /* 기출에서 '이론 보기'로 들어온 경우에는 같은 자리에 돌아가기 칩을 둔다 */
+  const backChip = S.returnTo != null ? '<button class="gchip back" id="backChip">← 기출로</button>' : '';
   const head = `<div class="pghead">
       ${m ? `<span class="tag">${escapeHtml(SUBJ_NAME[m.subj])}</span>
       <span class="t">${escapeHtml(m.partTitle)}</span>` : '<span class="t"></span>'}
-      ${gq}
+      ${backChip || gq}
       ${pz}
     </div>`;
-  const back = S.returnTo != null ? `<button class="backchip" id="backChip">← 기출로 돌아가기</button>` : '';
+  const back = '';
   const keys = part ? (part.keys || []) : [];
   const rail = part ? `<aside class="prail" aria-label="이 페이지 정보">
       <div class="rk">${escapeHtml(SUBJ_NAME[m.subj])} · Ch ${pad2(m.ch)}</div>
