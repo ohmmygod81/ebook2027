@@ -317,11 +317,13 @@ function render() {
   document.documentElement.style.setProperty('--qfs', S.fontScale);
   $('#setup').hidden = !(!hasPdfCache || setupRequested);
   const sc = $('#setupClose'); if (sc) sc.hidden = !hasPdfCache;
-  $('#pager').hidden = S.view !== 'read';
   $('#foot').hidden = S.view !== 'lib';
   const stage = $('#stage');
   const curUnit = spined[clamp(S.unit, 0, spined.length - 1)];
   const paged = S.view === 'read' && !!curUnit && curUnit.t === 'page';
+  /* 하단 페이저는 이론 보기에서는 쓰지 않는다(좌우 버튼은 페이지 양옆으로, 쪽수는 상단으로 이동).
+     기출 보기에서만 이전/다음 · 기출 정보를 보여 준다. */
+  $('#pager').hidden = !(S.view === 'read' && !!curUnit && curUnit.t === 'quiz');
   stage.className = 'view-' + S.view + (paged ? ' paged' : '');
   const hb = $('#homeBtn'); if (hb) hb.classList.toggle('on', S.view === 'lib');
   const sb = $('#setBtnTop'); if (sb) sb.classList.toggle('on', S.view === 'set');
@@ -405,10 +407,22 @@ function viewRead() {
 function viewPage(it) {
   const m = PART_OF_PAGE[it.p];
   const part = m ? PART[`${m.subj}#${m.part}`] : null;
-  const head = m ? `<div class="pghead">
-      <span class="tag">${escapeHtml(SUBJ_NAME[m.subj])}</span>
-      <span class="t">${escapeHtml(m.partTitle)}</span>
-    </div>` : '';
+  /* 페이지 위 머리줄: 과목 · PART 이름 + 페이지 크기 조절(− 맞춤 + 화면맞춤).
+     하단 바를 없앤 만큼 크기 조절은 이 한 줄 오른쪽 끝에 붙여 세로 높이를 더 쓰지 않는다. */
+  const pz = `<div class="pzgrp" id="pzGrp" role="group" aria-label="페이지 크기 조절">
+        <button id="pzOut" aria-label="페이지 축소" title="축소">−</button>
+        <span class="pzval" id="pzVal" aria-live="polite">맞춤</span>
+        <button id="pzIn" aria-label="페이지 확대" title="확대">+</button>
+        <button class="pzfit" id="pzFit" aria-label="화면에 맞추기" title="화면맞춤으로 되돌리기">화면맞춤</button>
+      </div>`;
+  const gq = (part && part.questions.length)
+    ? `<button class="gchip" data-quiz="${m.subj}#${m.part}" aria-label="이 PART 기출 ${part.questions.length}문제로 이동">기출 <b>${part.questions.length}</b> →</button>` : '';
+  const head = `<div class="pghead">
+      ${m ? `<span class="tag">${escapeHtml(SUBJ_NAME[m.subj])}</span>
+      <span class="t">${escapeHtml(m.partTitle)}</span>` : '<span class="t"></span>'}
+      ${gq}
+      ${pz}
+    </div>`;
   const back = S.returnTo != null ? `<button class="backchip" id="backChip">← 기출로 돌아가기</button>` : '';
   const keys = part ? (part.keys || []) : [];
   const rail = part ? `<aside class="prail" aria-label="이 페이지 정보">
@@ -440,6 +454,8 @@ function viewPage(it) {
     </div>
     ${rail}
   </div>
+  <button class="sidenav prev" id="sidePrev" aria-label="이전 쪽">‹</button>
+  <button class="sidenav next" id="sideNext" aria-label="다음 쪽">›</button>
   ${back}`;
 }
 
@@ -648,39 +664,40 @@ function viewSet() {
 /* ─────────────────────── 후처리 ─────────────────────── */
 function afterRender() {
   const bar = $('#barTitle');
+  const bp = $('#barPg');
   if (S.view === 'read') {
     const it = spined[S.unit];
     if (it && it.t === 'page') {
       const m = PART_OF_PAGE[it.p];
       bar.textContent = m ? SUBJ_NAME[m.subj] : '치트키 27';
+      /* 쪽수는 상단 과목 제목 바로 옆에 */
+      if (bp) { bp.hidden = false; bp.textContent = `${it.p}/${PDFX.total}`; }
+      const sp = $('#sidePrev'), sn = $('#sideNext');
+      if (sp) sp.disabled = S.unit <= 0;
+      if (sn) sn.disabled = S.unit >= spined.length - 1;
     } else if (it && it.t === 'quiz') {
       bar.textContent = `${SUBJ_NAME[it.subj]} 기출`;
+      if (bp) bp.hidden = true;
     }
     renderPager();
     if (it && it.t === 'page') { schedulePageZoom(); loadPageInto(it.p); }
     if (it && it.t === 'quiz') renderQuizList();
-  } else if (S.view === 'wrong') { bar.textContent = '오답노트'; }
-  else if (S.view === 'set') bar.textContent = '설정';
-  else bar.textContent = '전기기사 필기 치트키';
+  } else if (S.view === 'wrong') { bar.textContent = '오답노트'; if (bp) bp.hidden = true; }
+  else if (S.view === 'set') { bar.textContent = '설정'; if (bp) bp.hidden = true; }
+  else { bar.textContent = '전기기사 필기 치트키'; if (bp) bp.hidden = true; }
   bindCommon();
 }
 
 function renderPager() {
   const it = spined[S.unit];
-  const lab = $('#pgLabel'), meta = $('#pgMeta'), pzg = $('#pzGrp');
-  if (!it) return;
-  /* 배율 조절은 이론 페이지만 (기출 화면에서는 감춤) */
-  if (pzg) pzg.hidden = it.t !== 'page';
-  if (it.t === 'page') {
-    lab.textContent = `${it.p} / ${PDFX.total}`;
-    meta.textContent = pdfDoc ? `준비 ${PDFX.done.size}/${PDFX.total}쪽` : (hasPdfCache ? 'PDF 여는 중' : 'PDF 대기');
-  } else {
-    const p = PART[`${it.subj}#${it.part}`];
-    lab.textContent = '기출';
-    meta.textContent = `${SUBJ_NAME[it.subj]} · PART ${pad2(p.no)} · ${p.count}문제`;
-  }
-  $('#prevBtn').disabled = S.unit <= 0;
-  $('#nextBtn').disabled = S.unit >= spined.length - 1;
+  if (!it || it.t !== 'quiz') return;
+  const lab = $('#pgLabel'), meta = $('#pgMeta');
+  const p = PART[`${it.subj}#${it.part}`];
+  if (lab) lab.textContent = '기출';
+  if (meta) meta.textContent = `${SUBJ_NAME[it.subj]} · PART ${pad2(p.no)} · ${p.count}문제`;
+  const pb = $('#prevBtn'), nb = $('#nextBtn');
+  if (pb) pb.disabled = S.unit <= 0;
+  if (nb) nb.disabled = S.unit >= spined.length - 1;
 }
 
 async function loadPageInto(n) {
@@ -718,21 +735,50 @@ function showPageImage(n, blob) {
 const PZ_STEPS = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.75, 2, 2.5, 3];
 const PZ_MIN = PZ_STEPS[0], PZ_MAX = PZ_STEPS[PZ_STEPS.length - 1];
 
-/* 지금 페이지 상자가 쓸 수 있는 폭·높이 (상단 바 아래 ~ 하단 페이저 위)
+/* 지금 페이지 상자가 쓸 수 있는 폭·높이 (상단 바 아래 ~ 화면 바닥의 safe-area 위)
    두 값을 모두 '뷰포트 기준'getBoundingClientRect로 재서 차이를 낸다.
    (예전에는 페이지 상자만 문서 좌표(top+scrollY)로 바꾸고 페이저는 뷰포트 좌표로 둬서,
-    스크롤이 조금이라도 남아 있으면 가용 높이가 줄어 배율이 달라 보였다.) */
+    스크롤이 조금이라도 남아 있으면 가용 높이가 줄어 배율이 달라 보였다.)
+   하단 페이저가 없어진 이론 보기에서는 화면 바닥까지를 그대로 쓴다. */
 function pageBox() {
-  const pw = $('#pw'), pager = $('#pager');
-  if (!pw || !pager) return null;
-  const pr = pager.getBoundingClientRect(), wr = pw.getBoundingClientRect();
+  const pw = $('#pw');
+  if (!pw) return null;
+  const wr = pw.getBoundingClientRect();
   const top = Math.max(0, Math.floor(wr.top));
+  /* body의 padding-bottom이 곧 env(safe-area-inset-bottom) — 홈 인식줄 아래로는 그리지 않는다 */
+  const cs = getComputedStyle(document.body);
+  const sa = parseFloat(cs.paddingBottom) || 0;
+  const sheet = pw.closest('.sheet');
+  const padB = sheet ? (parseFloat(getComputedStyle(sheet).paddingBottom) || 0) : 0;
+  const vh = (window.visualViewport && window.visualViewport.height) || window.innerHeight || document.documentElement.clientHeight;
   return {
     availW: Math.max(80, Math.floor(pw.clientWidth)),
-    availH: Math.max(120, Math.floor(pr.top - PAGE_GAP - top))
+    availH: Math.max(120, Math.floor(Math.min(vh, window.innerHeight || vh) - sa - top - padB - 2))
   };
 }
 const PAGE_GAP = 6;
+
+/* 좌우 넘김 버튼을 책 페이지의 왼쪽·오른쪽 옆(세로 가운데)에 둔다.
+   페이지 옆에 빈 자리가 있으면 바깥에 나란히, 좁은 화면(아이폰 세로)에서는
+   페이지 가장자리 안쪽에 얇고 반투명하게 붙인다. */
+function placeSidenav() {
+  const prev = $('#sidePrev'), next = $('#sideNext'), img = $('#pgImg'), pw = $('#pw');
+  if (!prev || !next) return;
+  const box = (img && !img.hidden && img.getBoundingClientRect().width ? img : pw);
+  if (!box) return;
+  const r = box.getBoundingClientRect();
+  const W = window.innerWidth || document.documentElement.clientWidth;
+  const bw = prev.offsetWidth || 34, gap = 6;
+  let L = Math.round(r.left - bw - gap);
+  const tight = L < 2;
+  if (tight) L = Math.max(2, Math.round(r.left) + 1);
+  let R = Math.round(r.right + gap);
+  if (R + bw > W - 2) R = Math.min(W - 2 - bw, Math.round(r.right) - 1 - bw);
+  prev.classList.toggle('tight', tight);
+  next.classList.toggle('tight', tight);
+  prev.style.left = Math.max(2, L) + 'px';
+  next.style.left = Math.max(2, R) + 'px';
+}
 
 function updatePzControls(atFit) {
   const val = $('#pzVal'); if (val) val.textContent = atFit ? '맞춤' : Math.round(S.pzoom * 100) + '%';
@@ -765,6 +811,7 @@ function applyPageZoom() {
 
   if (cx != null && pw.scrollWidth > pw.clientWidth + 1) pw.scrollLeft = cx * pw.scrollWidth - pw.clientWidth / 2;
   if (cy != null && pw.scrollHeight > pw.clientHeight + 1) pw.scrollTop = cy * pw.scrollHeight - pw.clientHeight / 2;
+  placeSidenav();
 }
 
 /* 레이아웃이 늦게 확정되는 곳(iOS 사파리의 상태바·툴바, 글꼴, 이미지 디코딩)에서도
@@ -843,6 +890,8 @@ function bindCommon() {
   on('#reconnectBtn2', () => { setupRequested = true; S.view = 'lib'; render(); });
   on('#railPrev', () => goPage(-1));
   on('#railNext', () => goPage(1));
+  on('#sidePrev', () => go(-1));
+  on('#sideNext', () => go(1));
   on('#railToc', openDrawer);
   on('#pzOut', () => pzStep(-1));
   on('#pzIn', () => pzStep(1));

@@ -51,7 +51,15 @@ img{max-width:100%}
 .icon-btn.on{color:var(--coral);background:var(--pink2)}
 .bar-title{min-width:0;flex:1 1 auto;text-align:center;padding:0 2px}
 .bar-title .kick{display:block;font-size:9px;letter-spacing:.16em;font-weight:800;color:var(--coral);line-height:1.1}
-.bar-title h1{margin:0;font-size:15px;line-height:1.2;font-weight:800;letter-spacing:-.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar-line{display:flex;align-items:baseline;justify-content:center;gap:5px;min-width:0}
+.bar-title h1{margin:0;font-size:15px;line-height:1.2;font-weight:800;letter-spacing:-.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0}
+/* 쪽수는 상단 과목 제목 옆에 (하단 바에서 옮김) */
+.barpg{
+  flex:0 0 auto;font-size:11px;font-weight:800;letter-spacing:-.01em;color:var(--coral2);
+  background:var(--pink2);border:1px solid var(--pink);border-radius:999px;
+  padding:0 6px;line-height:1.5;font-variant-numeric:tabular-nums
+}
+:root.dark .barpg, html.dark .barpg{background:#2A2221;border-color:#4A3A38;color:#F0A9A2}
 .progressbar{position:fixed;left:0;right:0;top:calc(var(--hdr) + env(safe-area-inset-top));height:2px;background:var(--line2);z-index:39}
 .progressbar i{display:block;height:100%;width:0;background:var(--coral);transition:width .3s}
 
@@ -138,6 +146,28 @@ html.dark .pagewrap img, :root.dark .pagewrap img{box-shadow:0 3px 16px rgba(0,0
 }
 .pager .pg:active{background:var(--line2)}
 .pager .pg:disabled{opacity:.28}
+
+/* ── 이론 페이지 좌우 넘김: 페이지 양옆(세로 가운데)에 떠 있는 반투명 버튼 ── */
+.sidenav{
+  position:fixed;top:50%;transform:translateY(-50%);z-index:36;
+  width:34px;height:60px;padding:0;display:grid;place-items:center;
+  border:1px solid color-mix(in srgb,var(--line) 85%,transparent);
+  border-radius:12px;background:color-mix(in srgb,var(--card) 62%,transparent);
+  color:var(--ink2);font-size:26px;line-height:1;cursor:pointer;
+  -webkit-backdrop-filter:blur(8px) saturate(160%);backdrop-filter:blur(8px) saturate(160%);
+  box-shadow:0 2px 10px -4px rgba(60,40,35,.28);
+  opacity:.78;transition:opacity .15s,background .15s;-webkit-tap-highlight-color:transparent
+}
+.sidenav:active{opacity:1;background:color-mix(in srgb,var(--card) 94%,transparent)}
+.sidenav:disabled{opacity:.14;pointer-events:none}
+/* 좁은 화면: 페이지 가장자리 안쪽에 얇고 옅게 붙여 글을 가리지 않는다 */
+.sidenav.tight{
+  width:30px;height:72px;border-radius:10px;font-size:22px;opacity:.6;
+  background:color-mix(in srgb,var(--card) 45%,transparent);border-color:transparent;box-shadow:none
+}
+.sidenav.tight:active{opacity:1;background:color-mix(in srgb,var(--card) 82%,transparent)}
+:root.dark .sidenav, html.dark .sidenav{border-color:#413937;color:#EDE5E1}
+:root.dark .sidenav.tight, html.dark .sidenav.tight{border-color:transparent}
 .pgmid{flex:1 1 auto;min-width:0;display:flex;align-items:center;justify-content:center;gap:6px;line-height:1.15;
   overflow:hidden;white-space:nowrap}
 .pgmid #pgLabel{font-size:12.5px;font-weight:800;letter-spacing:-.02em;flex:0 0 auto}
@@ -192,7 +222,7 @@ html.dark .pagewrap img, :root.dark .pagewrap img{box-shadow:0 3px 16px rgba(0,0
 
 /* ── 이론 페이지 위 머리 (한 줄) ── */
 .pghead{
-  max-width:var(--maxw);margin:0 auto;padding:5px 10px 3px;display:flex;align-items:center;gap:7px;min-height:24px
+  max-width:var(--maxw);margin:0 auto;padding:3px 10px 2px;display:flex;align-items:center;gap:6px;min-height:26px
 }
 .pghead .tag{
   font-size:9.5px;font-weight:800;letter-spacing:.08em;color:var(--coral);
@@ -200,6 +230,21 @@ html.dark .pagewrap img, :root.dark .pagewrap img{box-shadow:0 3px 16px rgba(0,0
 }
 .pghead .t{font-size:12.5px;font-weight:800;letter-spacing:-.02em;color:var(--ink2);flex:1 1 auto;min-width:0;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 해당 PART 기출로 바로 가는 칩 (세로모드에서도 한 번에 이동) */
+.pghead .gchip{
+  flex:0 0 auto;display:inline-flex;align-items:center;gap:3px;white-space:nowrap;
+  border:1px solid var(--line);background:var(--card);color:var(--ink2);
+  border-radius:999px;padding:2px 8px;font-size:11px;font-weight:800;line-height:1.25;
+  min-height:24px;cursor:pointer;letter-spacing:-.02em
+}
+.pghead .gchip b{color:var(--coral2);font-weight:900;font-variant-numeric:tabular-nums}
+.pghead .gchip:active{background:var(--pink2);border-color:var(--pink)}
+:root.dark .pghead .gchip, html.dark .pghead .gchip{background:#241F1E;border-color:#413937;color:#E7DFDB}
+/* 머리줄 안의 페이지 크기 조절은 낮고 좁게 */
+.pghead .pzgrp{flex:0 0 auto}
+.pghead .pzgrp button{height:24px;min-width:25px;font-size:15px}
+.pghead .pzgrp .pzval{min-width:32px;font-size:10.5px}
+.pghead .pzgrp .pzfit{font-size:10.5px;padding:0 6px}
 
 /* ── 기출 섹션 ── */
 .quiz-sec{max-width:var(--maxw);margin:26px auto 10px;padding:0 12px}
@@ -524,14 +569,23 @@ html.dark .pagewrap img, :root.dark .pagewrap img{box-shadow:0 3px 16px rgba(0,0
     display:grid; grid-template-columns:minmax(0,1fr) 208px; column-gap:12px;
     align-items:start; padding:0 10px
   }
-  /* 가로에서는 레일이 과목·PART·페이지 정보를 모두 보여 주므로 본문 위 머리줄을 감춰 책을 키운다 */
-  .reader.has-rail .pghead{display:none}
+  /* 가로에서는 레일이 과목·PART·기출·페이지 정보를 모두 보여 주므로 본문 위 머리줄을 감춰 책을 키운다.
+     다만 페이지 크기 조절은 레일 왼쪽 빈 자리에 떠 있는 칩으로 남겨 어느 화면에서든 쓸 수 있게 한다. */
+  .reader.has-rail .pghead{display:block;height:0;min-height:0;padding:0;margin:0}
+  .reader.has-rail .pghead .tag,
+  .reader.has-rail .pghead .t,
+  .reader.has-rail .pghead .gchip{display:none}
+  .reader.has-rail .pghead .pzgrp{
+    position:fixed;right:calc(208px + 24px);bottom:calc(10px + env(safe-area-inset-bottom));z-index:36;
+    background:color-mix(in srgb,var(--card) 84%,transparent);
+    -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:var(--shadow)
+  }
   .reader.has-rail .sheet{padding:3px 0 4px; max-width:none}
   .reader.has-rail .pagewrap{min-height:0}
   .prail{
     display:flex; flex-direction:column; gap:8px; align-self:start;
     position:sticky; top:calc(var(--hdr) + env(safe-area-inset-top) + 8px);
-    max-height:calc(100dvh - var(--hdr) - var(--pagerh) - 40px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    max-height:calc(100dvh - var(--hdr) - 22px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
     overflow-y:auto; -webkit-overflow-scrolling:touch;
     background:var(--card); border:1px solid var(--line); border-radius:14px;
     box-shadow:var(--shadow); padding:12px 11px 10px

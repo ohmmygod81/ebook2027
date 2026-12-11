@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="app.css?v=20261211c">
+<link rel="stylesheet" href="app.css?v=20261211d">
 </head>
 <body>
 
@@ -25,7 +25,7 @@
   </button>
   <div class="bar-title">
     <span class="kick">2027 개정판</span>
-    <h1 id="barTitle">전기기사 필기 치트키</h1>
+    <div class="bar-line"><h1 id="barTitle">전기기사 필기 치트키</h1><span class="barpg" id="barPg" hidden>9/360</span></div>
   </div>
   <button class="icon-btn" id="wrongBtn" aria-label="오답노트">
     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 4h11l3 3v13H5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.5 9.5h7M8.5 13h7M8.5 16.5h4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
@@ -42,14 +42,8 @@
 <nav class="pager" id="pager" hidden>
   <button id="prevBtn" class="pg prev" aria-label="이전">‹</button>
   <div class="pgmid">
-    <span id="pgLabel">9 / 360</span>
+    <span id="pgLabel">기출</span>
     <span id="pgMeta" class="pgmeta"></span>
-  </div>
-  <div class="pzgrp" id="pzGrp" role="group" aria-label="페이지 크기 조절" hidden>
-    <button id="pzOut" aria-label="페이지 축소" title="축소">−</button>
-    <span class="pzval" id="pzVal" aria-live="polite">맞춤</span>
-    <button id="pzIn" aria-label="페이지 확대" title="확대">+</button>
-    <button class="pzfit" id="pzFit" aria-label="화면에 맞추기" title="화면맞춤으로 되돌리기">화면맞춤</button>
   </div>
   <button id="nextBtn" class="pg next" aria-label="다음">›</button>
 </nav>
@@ -95,6 +89,6 @@
 
 <script src="pdfjs.min.js"></script>
 <script src="data.js?v=20261211c"></script>
-<script src="app.js?v=20261211c"></script>
+<script src="app.js?v=20261211d"></script>
 </body>
 </html>
