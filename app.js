@@ -17,6 +17,8 @@ const CYC_LEGEND = '<div class="cyc-legend"><span class="lg">회독</span> <b cl
 
 const SYURL = 'https://hoho-a270e-default-rtdb.firebaseio.com/ebook2027_sync_v1/choi_ebook.json';
 const LSKEY = 'ebook2027.v3';
+/* 보던 화면·위치만 담는 작은 칸 — 스크롤할 때마다 회독 기록 전체를 다시 쓰지 않으려고 따로 둔다 */
+const LSPOS = LSKEY + '.pos';
 const TARGET_W = 1400;
 const JPEG_Q = 0.82;
 
@@ -56,6 +58,16 @@ function loadState() {
     if (!raw) return;
     const o = JSON.parse(raw);
     Object.assign(S, o.state || {});
+    /* 이어보기 위치는 따로 담긴 작은 칸이 더 최신이다 */
+    try {
+      const p = JSON.parse(localStorage.getItem(LSPOS) || 'null');
+      if (p) {
+        if (p.view) S.view = p.view;
+        if (p.unit != null) S.unit = Number(p.unit) || 0;
+        S.lastQid = p.lastQid || null;
+        S.scrollY = Math.round(Number(p.scrollY) || 0);
+      }
+    } catch (e) { /* 무시하고 저장된 화면 값으로 */ }
     /* 저장값이 깨져 있어도 배율은 늘 쓸 수 있는 범위로 */
     S.pzoom = clamp(Number(S.pzoom) || 1, PZ_MIN, PZ_MAX);
     S.pzTs = Number(S.pzTs) || 0;
@@ -72,6 +84,7 @@ function saveState(sync = true) {
         lastQid: S.lastQid || '', scrollY: Math.round(Number(S.scrollY) || 0) }
     }));
   } catch (e) { console.warn('save', e); }
+  savePos();
   if (sync) scheduleSync();
 }
 function scheduleSync() { if (syncTimer) clearTimeout(syncTimer); syncTimer = setTimeout(syncPut, 1200); }
@@ -378,13 +391,22 @@ function trackPos() {
     for (const c of cards) { if (c.getBoundingClientRect().top - off <= 2) pick = c; else break; }
     if (pick.dataset.qid) S.lastQid = pick.dataset.qid;
   } else S.lastQid = null;
-  saveState(false);
+  savePos();
 }
 /* 문제를 누르거나 풀이·회독·별표를 다룰 때 그 문제를 위치로 */
 function markPos(qid) {
   if (qid) S.lastQid = qid;
   S.scrollY = Math.round(window.scrollY || 0);
-  saveState(false);
+  savePos();
+}
+/* 보던 화면·위치만 저장(작은 JSON) */
+function savePos() {
+  try {
+    localStorage.setItem(LSPOS, JSON.stringify({
+      view: S.view === 'set' ? ((S.setBack && S.setBack.view) || 'lib') : S.view,
+      unit: S.unit, lastQid: S.lastQid || '', scrollY: Math.round(Number(S.scrollY) || 0)
+    }));
+  } catch (e) { /* 저장 공간 부족 등 — 이어보기만 포기하고 계속 */ }
 }
 function restorePos() {
   const qid = S.lastQid, y = Math.round(Number(S.scrollY) || 0);
