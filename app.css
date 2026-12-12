@@ -72,7 +72,7 @@ img{max-width:100%}
 #stage.view-set,#stage.view-wrong{padding-bottom:calc(20px + env(safe-area-inset-bottom))}
 #stage.view-read ~ .foot{display:none}
 .sheet{
-  max-width:var(--maxw); margin:0 auto; padding:4px 8px 8px;
+  max-width:none; margin:0 auto; padding:4px 8px 8px;
 }
 /* 페이지 상자: 높이는 JS가 '지금 보이는 영역'에 맞춰 정하고, 넘치면 안에서 스크롤한다.
    배경은 칠하지 않는다 — 넓은 흰 판 위에 페이지가 작게 보이던 문제 */
@@ -220,9 +220,9 @@ html.dark .pagewrap img, :root.dark .pagewrap img{box-shadow:0 3px 16px rgba(0,0
 .mini-bar{height:4px;border-radius:3px;background:var(--line2);margin-top:10px;overflow:hidden}
 .mini-bar i{display:block;height:100%;background:var(--coral);border-radius:3px}
 
-/* ── 이론 페이지 위 머리 (한 줄) ── */
+/* ── 이론 페이지 머리 (한 줄) — 화면 폭을 그대로 쓴다 ── */
 .pghead{
-  max-width:var(--maxw);margin:0 auto;padding:3px 10px 2px;display:flex;align-items:center;gap:6px;min-height:26px
+  max-width:none;margin:0 auto;padding:3px 8px 2px;display:flex;align-items:center;gap:6px;min-height:26px
 }
 .pghead .tag{
   font-size:9.5px;font-weight:800;letter-spacing:.08em;color:var(--coral);
@@ -564,54 +564,15 @@ html.dark .pagewrap img, :root.dark .pagewrap img{box-shadow:0 3px 16px rgba(0,0
    ───────────────────────────────────────────────────────────── */
 
 /* 이론 페이지 · 본문: 어떤 컨테이너에도 잘리지 않게 */
-.pagewrap{min-height:36vh; overflow:hidden}
+.pagewrap{min-height:36vh; overflow:auto}
 .pagewrap img{border-radius:2px}
-.reader{max-width:var(--maxw); margin:0 auto}
+.reader{max-width:none; width:100%; margin:0}
 .pagecol{min-width:0}
-.prail{display:none}
 
-/* ── 태블릿 가로: 본문 + 사이드 레일 (레일은 아담하게) ── */
+/* ── 가로 태블릿은 넓은 판을 쓴다(서재·기출) ── */
 @media (orientation:landscape) and (min-width:900px){
   :root{--maxw:1280px}
-  .reader.has-rail{
-    display:grid; grid-template-columns:minmax(0,1fr) 208px; column-gap:12px;
-    align-items:start; padding:0 10px
-  }
-  /* 가로에서는 레일이 과목·PART·기출·페이지 정보를 모두 보여 주므로 본문 위 머리줄을 감춰 책을 키운다.
-     다만 페이지 크기 조절은 레일 왼쪽 빈 자리에 떠 있는 칩으로 남겨 어느 화면에서든 쓸 수 있게 한다. */
-  .reader.has-rail .pghead{display:block;height:0;min-height:0;padding:0;margin:0}
-  .reader.has-rail .pghead .tag,
-  .reader.has-rail .pghead .t,
-  .reader.has-rail .pghead .gchip{display:none}
-  .reader.has-rail .pghead .pzgrp{
-    position:fixed;right:calc(208px + 24px);bottom:calc(10px + env(safe-area-inset-bottom));z-index:36;
-    background:color-mix(in srgb,var(--card) 84%,transparent);
-    -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:var(--shadow)
-  }
-  .reader.has-rail .sheet{padding:3px 0 4px; max-width:none}
-  .reader.has-rail .pagewrap{min-height:0}
-  .prail{
-    display:flex; flex-direction:column; gap:8px; align-self:start;
-    position:sticky; top:calc(var(--hdr) + env(safe-area-inset-top) + 8px);
-    max-height:calc(100dvh - var(--hdr) - 22px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-    overflow-y:auto; -webkit-overflow-scrolling:touch;
-    background:var(--card); border:1px solid var(--line); border-radius:14px;
-    box-shadow:var(--shadow); padding:12px 11px 10px
-  }
 }
-.prail .rk{font-size:9.5px;font-weight:900;letter-spacing:.12em;color:var(--coral)}
-.prail h3{margin:0;font-size:16px;font-weight:900;letter-spacing:-.035em;line-height:1.28}
-.prail .rm{font-size:11px;color:var(--mut);line-height:1.45}
-.prail .rh{display:flex;align-items:center;gap:7px;margin:4px 0 0;font-size:9.5px;font-weight:900;letter-spacing:.1em;color:var(--mut)}
-.prail .rh:after{content:"";flex:1 1 auto;height:1px;background:var(--line)}
-.prail ol{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:5px}
-.prail ol li{display:flex;gap:6px;font-size:12.5px;line-height:1.4;color:var(--ink2)}
-.prail ol li .kn{flex:0 0 auto;color:var(--coral);font-weight:900;font-variant-numeric:tabular-nums;font-size:11px;padding-top:1px}
-.prail ol li.none{color:var(--mut);font-size:12px}
-.prail .rnav{display:flex;gap:6px;margin-top:2px}
-.prail .rnav .btn{flex:1 1 0;justify-content:center;font-size:12px;min-height:32px;padding:6px 6px;border-radius:9px}
-.prail .rgo{justify-content:center;font-size:12.5px;min-height:36px;padding:7px 8px;border-radius:10px}
-.prail .btn{width:100%;font-size:12px;min-height:32px;padding:6px 8px;border-radius:9px}
 
 /* ── 기출(문제 카드) 가로 배치: 왼쪽 지문·보기 / 오른쪽 그림·해설 ── */
 @media (orientation:landscape) and (min-width:1000px){
@@ -653,8 +614,6 @@ html.dark .pagewrap img, :root.dark .pagewrap img{box-shadow:0 3px 16px rgba(0,0
   .pzgrp button{height:26px;min-width:28px}
   .pzgrp .pzfit{font-size:10.5px}
   .sheet{padding:3px 6px 4px}
-  .reader.has-rail{grid-template-columns:minmax(0,1fr)}
-  .prail{display:none}
   .pghead{padding:3px 8px 2px;min-height:21px}
 }
 
@@ -707,3 +666,38 @@ html.dark .pagewrap img, :root.dark .pagewrap img{box-shadow:0 3px 16px rgba(0,0
   .chs li{min-height:44px}
   .quiz-hd h2{font-size:16.5px}
 }
+
+/* ─────────────────────────────────────────────────────────────
+   v5 (2026-12-13): 화면 가득 E-BOOK — 가로 2쪽 펼침 / 세로 1쪽,
+   책 가운데를 탭하면 위 메뉴가 나왔다 사라진다(몰입 모드)
+   ───────────────────────────────────────────────────────────── */
+
+/* 책 한 장(또는 두 장)을 담는 줄 — 커져도 잘리지 않게 margin:auto 로 가운데 */
+.bookrow{display:flex;align-items:center;gap:8px;flex:0 0 auto;margin:auto}
+.bookrow .leaf{position:relative;flex:0 0 auto;display:block}
+.bookrow .leaf img{display:block;width:auto;max-width:none;margin:0;border-radius:2px}
+@media (max-width:760px){ .bookrow{gap:4px} }
+/* 책 판은 화면 폭·높이를 그대로 쓴다(좌우 여백 최소) */
+.reader .sheet{padding:2px 6px 2px;max-width:none}
+.reader .pagecol{min-width:0}
+
+
+/* 메뉴 나왔다 사라졌다 */
+.bar{transition:transform .26s cubic-bezier(.2,.8,.2,1), opacity .18s ease}
+body.chrome-hidden .bar{transform:translateY(-104%);opacity:0;pointer-events:none}
+#stage{transition:margin-top .26s cubic-bezier(.2,.8,.2,1)}
+body.chrome-hidden #stage{margin-top:calc(-1 * (var(--hdr) + env(safe-area-inset-top)))}
+.pghead{max-height:34px;overflow:hidden;transition:max-height .26s cubic-bezier(.2,.8,.2,1), padding .26s, opacity .18s}
+body.chrome-hidden .pghead{max-height:0;min-height:0;padding-top:0;padding-bottom:0;margin:0;opacity:0;border:0}
+body.chrome-hidden .pghead *{visibility:hidden}
+body.chrome-hidden .sidenav{opacity:0;pointer-events:none}
+body.chrome-hidden .progressbar{top:0}
+
+/* 메뉴를 숨긴 동안 구석에 은은하게 남는 쪽수 */
+.pgfloat{
+  position:fixed;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:34;
+  font-size:11px;font-weight:800;color:var(--mut);letter-spacing:-.01em;font-variant-numeric:tabular-nums;
+  background:color-mix(in srgb,var(--card) 55%,transparent);border:1px solid var(--line2);border-radius:999px;
+  padding:2px 9px;opacity:.6;pointer-events:none
+}
+:root.dark .pgfloat, html.dark .pgfloat{color:#BDB2AE;background:color-mix(in srgb,#241F1E 72%,transparent);border-color:#413937}

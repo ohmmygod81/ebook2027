@@ -33,6 +33,54 @@ const pad3 = n => String(n).padStart(3, '0');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const escapeHtml = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+/* ── 화면 가득 E-BOOK (2026-12-13) ──
+   가로(태블릿·PC)는 진짜 책처럼 2쪽 펼침, 세로는 1쪽 보기.
+   표지(1쪽)는 혼자, 그 뒤로는 (2,3)(4,5)… 처럼 짝으로 펼친다.
+   책 가운데를 탭하면 위 메뉴가 나왔다 사라진다(chromeHidden). */
+let chromeHidden = false;
+let spreadMode = null;          /* 지금 그려 놓은 것이 2쪽 펼침인지 1쪽인지 — 회전하면 다시 그린다 */
+const isLandscapeWide = () => window.matchMedia('(orientation: landscape)').matches && window.innerWidth >= 760 && window.innerHeight >= 560;
+const bookTotal = () => PDFX.total || 360;
+function spreadPages(p) {
+  const total = bookTotal();
+  if (!isLandscapeWide()) return [p];
+  if (p <= 1) return [1];
+  const s = p % 2 === 0 ? p : p - 1;
+  return s + 1 <= total ? [s, s + 1] : [s];
+}
+/* 지금 펼침에서 한 장 넘겼을 때의 쪽 (없으면 null) */
+function pageTarget(delta) {
+  const it = spined[S.unit];
+  if (!it || it.t !== 'page') return null;
+  const total = bookTotal();
+  let t;
+  if (isLandscapeWide()) {
+    const s = spreadPages(it.p)[0];
+    t = delta > 0 ? (s === 1 ? 2 : s + 2) : (s <= 2 ? 1 : s - 2);
+  } else {
+    t = it.p + delta;
+  }
+  if (t < 1 || t > total || t === it.p) return null;
+  return t;
+}
+function applyChrome() {
+  const it = spined[S.unit];
+  const pageView = S.view === 'read' && !!it && it.t === 'page';
+  const on = chromeHidden && pageView;
+  document.body.classList.toggle('chrome-hidden', on);
+  const fb = $('#pgFloat');
+  if (fb) fb.hidden = !on;
+  const cb = $('#chromeBtn');
+  if (cb) cb.hidden = !pageView;
+}
+function toggleChrome() {
+  const it = spined[S.unit];
+  if (!(S.view === 'read' && it && it.t === 'page')) return;
+  chromeHidden = !chromeHidden;
+  applyChrome();
+  schedulePageZoom();
+}
+
 /* ───────────────────────── 상태 ───────────────────────── */
 const S = {
   view: 'lib',
@@ -273,7 +321,7 @@ async function startLoop() {
         const blob = await renderPageBlob(next);
         PDFX.mem.set(next, blob);
         const it = spined[S.unit];
-        if (S.view === 'read' && it && it.t === 'page' && it.p === next) showPageImage(next, blob);
+        if (S.view === 'read' && it && it.t === 'page') showPageImage(next, blob);
         updateCacheBar();
       } catch (e) { console.warn('render fail', next, e); await sleep(150); }
       await sleep(4);
@@ -588,6 +636,10 @@ function render() {
   if (!resumePending && (lastViewName !== S.view || lastViewUnit !== S.unit)) { S.scrollY = 0; S.lastQid = null; }
   window.scrollTo(0, 0);
   afterRender();
+  if (S.view === 'read' && curUnit && curUnit.t === 'page') spreadMode = isLandscapeWide();
+  /* 메뉴 숨김은 이론 페이지에서만 — 다른 화면으로 나오면 늘 다시 보이게 */
+  if (!(S.view === 'read' && !!curUnit && curUnit.t === 'page')) chromeHidden = false;
+  applyChrome();
   lastViewName = S.view; lastViewUnit = S.unit;
   if (resumePending) {
     resumePending = false;
@@ -674,15 +726,18 @@ function viewRead() {
 }
 
 function viewPage(it) {
-  const m = PART_OF_PAGE[it.p];
+  const pages = spreadPages(it.p);
+  const lead = pages[0], last = pages[pages.length - 1];
+  /* 이 페이지에 해당하는 PART — 두 쪽이 걸치면 왼쪽(보고 있는 쪽) 기준 */
+  const m = PART_OF_PAGE[it.p] || PART_OF_PAGE[lead];
   const part = m ? PART[`${m.subj}#${m.part}`] : null;
-  /* 페이지 위 머리줄: 과목 · PART 이름 + 페이지 크기 조절(− 맞춤 + 화면맞춤).
-     하단 바를 없앤 만큼 크기 조절은 이 한 줄 오른쪽 끝에 붙여 세로 높이를 더 쓰지 않는다. */
+  /* 페이지 위 머리줄: 과목 · PART 이름 + 그 PART 기출 바로가기 + 페이지 크기 조절.
+     우측 고정 레일을 없얬으므로 PART 기출 이동은 이 한 출에서 바로 누를 수 있게 한다. */
   const pz = `<div class="pzgrp" id="pzGrp" role="group" aria-label="페이지 크기 조절">
         <button id="pzOut" aria-label="페이지 축소" title="축소">−</button>
         <span class="pzval" id="pzVal" aria-live="polite">맞춤</span>
         <button id="pzIn" aria-label="페이지 확대" title="확대">+</button>
-        <button class="pzfit" id="pzFit" aria-label="화면에 맞추기" title="화면맞춤으로 되돌리기">화면맞춤</button>
+        <button class="pzfit" id="pzFit" aria-label="화면에 맞춰기" title="화면맞춤으로 되돌리기">화면맞춤</button>
       </div>`;
   const gq = (part && part.questions.length)
     ? `<button class="gchip" data-quiz="${m.subj}#${m.part}" aria-label="이 PART 기출 ${part.questions.length}문제로 이동">기출 <b>${part.questions.length}</b> →</button>` : '';
@@ -694,40 +749,23 @@ function viewPage(it) {
       ${backChip || gq}
       ${pz}
     </div>`;
-  const back = '';
-  const keys = part ? (part.keys || []) : [];
-  const rail = part ? `<aside class="prail" aria-label="이 페이지 정보">
-      <div class="rk">${escapeHtml(SUBJ_NAME[m.subj])} · Ch ${pad2(m.ch)}</div>
-      <h3>${escapeHtml(m.partTitle)}</h3>
-      <div class="rm">${escapeHtml(m.chTitle)}</div>
-      <div class="rh">CheatKey</div>
-      ${keys.length
-        ? `<ol>${keys.map(k => `<li><span class="kn">${pad2(k.no)}</span><span>${escapeHtml(k.title)}</span></li>`).join('')}</ol>`
-        : '<div class="rm">이 쪽은 CheatKey 본문이에요.</div>'}
-      ${part.questions.length
-        ? `<button class="btn primary sm rgo" data-quiz="${m.subj}#${m.part}">이 PART 기출 ${part.questions.length}문제 →</button>`
-        : ''}
-      <div class="rnav">
-        <button class="btn sm" id="railPrev">‹ 앞 쪽</button>
-        <button class="btn sm" id="railNext">뒤 쪽 ›</button>
-      </div>
-      <button class="btn ghost sm" id="railToc">목차 열기</button>
-    </aside>` : '';
-  return `<div class="reader${rail ? ' has-rail' : ''}">
+  const leaves = pages.map(n => `<div class="leaf" data-page="${n}">
+            <img id="pgImg-${n}" alt="${n}쪽" hidden>
+          </div>`).join('');
+  const lbl = lead === last ? `${lead}쪽` : `${lead}–${last}쪽`;
+  return `<div class="reader">
     <div class="pagecol">
       ${head}
       <div class="sheet">
         <div class="pagewrap" id="pw">
-          <div class="loading" id="pgLoading"><div class="spin"></div><span>${it.p}쪽 불러오는 중…</span></div>
-          <img id="pgImg" alt="${it.p}쪽" hidden>
+          <div class="loading" id="pgLoading"><div class="spin"></div><span>${lbl} 불러오는 중…</span></div>
+          <div class="bookrow${pages.length > 1 ? ' two' : ''}">${leaves}</div>
         </div>
       </div>
     </div>
-    ${rail}
   </div>
   <button class="sidenav prev" id="sidePrev" aria-label="이전 쪽">‹</button>
-  <button class="sidenav next" id="sideNext" aria-label="다음 쪽">›</button>
-  ${back}`;
+  <button class="sidenav next" id="sideNext" aria-label="다음 쪽">›</button>`;
 }
 
 function viewQuiz(it) {
@@ -944,19 +982,31 @@ function afterRender() {
   if (S.view === 'read') {
     const it = spined[S.unit];
     if (it && it.t === 'page') {
-      const m = PART_OF_PAGE[it.p];
+      const pages = spreadPages(it.p);
+      const lead = pages[0], last = pages[pages.length - 1];
+      const m = PART_OF_PAGE[it.p] || PART_OF_PAGE[lead];
       bar.textContent = m ? SUBJ_NAME[m.subj] : '치트키 27';
-      /* 쪽수는 상단 과목 제목 바로 옆에 */
-      if (bp) { bp.hidden = false; bp.textContent = `${it.p}/${PDFX.total}`; }
+      /* 쪽수는 상단 과목 제목 바로 옆에 — 2쪽이면 32–33 처럼 */
+      const lbl = lead === last ? `${lead}` : `${lead}–${last}`;
+      if (bp) { bp.hidden = false; bp.textContent = `${lbl}/${bookTotal()}`; }
+      const fb = $('#pgFloat'); if (fb) fb.textContent = `${lbl} / ${bookTotal()}`;
       const sp = $('#sidePrev'), sn = $('#sideNext');
-      if (sp) sp.disabled = S.unit <= 0;
-      if (sn) sn.disabled = S.unit >= spined.length - 1;
+      if (sp) sp.disabled = (pageTarget(-1) == null && S.unit <= 0);
+      if (sn) sn.disabled = (pageTarget(1) == null && S.unit >= spined.length - 1);
+      if (!localStorage.getItem('ebook2027.chromeHint')) {
+        localStorage.setItem('ebook2027.chromeHint', '1');
+        setTimeout(() => toast('책 가운데를 한 번 탭하면 위 메뉴가 숨어요'), 700);
+      }
     } else if (it && it.t === 'quiz') {
       bar.textContent = `${SUBJ_NAME[it.subj]} 기출`;
       if (bp) bp.hidden = true;
     }
     renderPager();
-    if (it && it.t === 'page') { schedulePageZoom(); loadPageInto(it.p); }
+    if (it && it.t === 'page') {
+      const pages = spreadPages(it.p);
+      schedulePageZoom();
+      pages.forEach(n => loadLeafInto(n));
+    }
     if (it && it.t === 'quiz') renderQuizList();
   } else if (S.view === 'wrong') { bar.textContent = '오답노트'; if (bp) bp.hidden = true; }
   else if (S.view === 'cbt') { bar.textContent = '과년도 기출'; if (bp) bp.hidden = true; }
@@ -979,33 +1029,48 @@ function renderPager() {
   if (nb) nb.disabled = S.unit >= spined.length - 1;
 }
 
-async function loadPageInto(n) {
-  const img = $('#pgImg'), ld = $('#pgLoading');
+async function loadLeafInto(n) {
+  let img = document.getElementById('pgImg-' + n);
   if (!img) return;
-  const blob = await getBlobCached(n);
-  if (blob) { showPageImage(n, blob); return; }
+  const cached = await getBlobCached(n);
+  img = document.getElementById('pgImg-' + n);        /* 그사이 다시 그려졌을 수 있다 */
+  if (!img) return;
+  if (cached) { paintLeaf(img, n, cached); return; }
   queueCurrent(n);
   const doc = await ensurePdfDoc();
-  if (!doc) { if (ld) ld.innerHTML = '<span>PDF를 먼저 연결해 주세요.</span>'; return; }
+  if (!doc) { const ld = $('#pgLoading'); if (ld) ld.innerHTML = '<span>PDF를 먼저 연결해 주세요.</span>'; return; }
   try {
     const b = await renderPageBlob(n);
     PDFX.mem.set(n, b);
-    const it = spined[S.unit];
-    if (it && it.p === n) showPageImage(n, b);
+    img = document.getElementById('pgImg-' + n);
+    if (img) paintLeaf(img, n, b);
     updateCacheBar();
   } catch (e) {
+    const ld = $('#pgLoading');
     if (ld) ld.innerHTML = '<span>이 쪽을 열지 못했어요. 설정에서 PDF를 다시 연결해 주세요.</span>';
   }
 }
-function showPageImage(n, blob) {
-  const img = $('#pgImg'), ld = $('#pgLoading');
-  if (!img) return;
+/* 화면에 놓아 둔 한 장을 그리고, 이 펼침의 모든 장이 끝나면 로딩 표시를 치운다 */
+function paintLeaf(img, n, blob) {
+  if (!img || img.dataset.painted === '1') return;
+  img.dataset.painted = '1';
   img.onload = () => {
     img.hidden = false;
-    schedulePageZoom();
-    if (ld) ld.style.display = 'none';
+    img.dataset.done = '1';
+    leafDone(); schedulePageZoom();
   };
+  img.onerror = () => { img.dataset.done = '1'; leafDone(); };
   img.src = memUrl(n, blob);
+}
+function leafDone() {
+  const ld = $('#pgLoading');
+  if (!ld) return;
+  const imgs = $$('#pw img');
+  if (imgs.length && imgs.every(i => i.dataset.done === '1')) ld.style.display = 'none';
+}
+function showPageImage(n, blob) {
+  const img = document.getElementById('pgImg-' + n);
+  if (img) paintLeaf(img, n, blob);
 }
 
 /* ─────── 이론 페이지 크기 조절 ───────
@@ -1041,9 +1106,11 @@ const PAGE_GAP = 6;
    페이지 옆에 빈 자리가 있으면 바깥에 나란히, 좁은 화면(아이폰 세로)에서는
    페이지 가장자리 안쪽에 얇고 반투명하게 붙인다. */
 function placeSidenav() {
-  const prev = $('#sidePrev'), next = $('#sideNext'), img = $('#pgImg'), pw = $('#pw');
-  if (!prev || !next) return;
-  const box = (img && !img.hidden && img.getBoundingClientRect().width ? img : pw);
+  const prev = $('#sidePrev'), next = $('#sideNext'), pw = $('#pw');
+  if (!prev || !next || !pw) return;
+  const row = $('#pw .bookrow');
+  const img = $('#pw img:not([hidden])');
+  const box = (row && row.getBoundingClientRect().width > 40) ? row : (img || pw);
   if (!box) return;
   const r = box.getBoundingClientRect();
   const W = window.innerWidth || document.documentElement.clientWidth;
@@ -1067,7 +1134,7 @@ function updatePzControls(atFit) {
 }
 
 function applyPageZoom() {
-  const pw = $('#pw'), img = $('#pgImg');
+  const pw = $('#pw');
   if (!pw) return;
   const box = pageBox();
   if (!box) return;
@@ -1080,12 +1147,22 @@ function applyPageZoom() {
   pw.style.height = box.availH + 'px';
   updatePzControls(Math.abs(S.pzoom - 1) < 0.001);
 
-  if (img && img.naturalWidth) {
-    const fit = Math.min(box.availW / img.naturalWidth, box.availH / img.naturalHeight);
-    const w = Math.max(40, Math.round(img.naturalWidth * fit * S.pzoom));
-    img.style.maxWidth = 'none';
-    img.style.width = w + 'px';
-    img.style.height = 'auto';          // 원본 비율 그대로 (찌그러짐 없음)
+  /* 놓여 있는 장(1장 또는 2장)을 한 판으로 보고 함께 맞춘다 — 높이는 같은 높이, 폭은 비율대로 */
+  const imgs = $$('#pw img').filter(i => i.naturalWidth);
+  if (imgs.length) {
+    const row = $('#pw .bookrow');
+    const gap = row ? (parseFloat(getComputedStyle(row).columnGap) || 0) : 0;
+    const gaps = gap * (imgs.length - 1);
+    const sumW = imgs.reduce((a, i) => a + i.naturalWidth, 0);
+    const maxH = Math.max.apply(null, imgs.map(i => i.naturalHeight));
+    /* 가로 폭에서도, 세로 높이에서도 넘치지 않는 배율 — 두 장이 함께 들어간다 */
+    const fit = Math.min((box.availW - gaps) / sumW, box.availH / maxH);
+    imgs.forEach(i => {
+      const w = Math.max(40, Math.floor(i.naturalWidth * fit * S.pzoom));
+      i.style.maxWidth = 'none';
+      i.style.width = w + 'px';
+      i.style.height = 'auto';          // 원본 비율 그대로 (찌그러짐 없음)
+    });
   }
 
   if (cx != null && pw.scrollWidth > pw.clientWidth + 1) pw.scrollLeft = cx * pw.scrollWidth - pw.clientWidth / 2;
@@ -1134,7 +1211,10 @@ function onViewportResize() {
   clearTimeout(pzResizeTimer);
   pzResizeTimer = setTimeout(() => {
     const it = spined[S.unit];
-    if (S.view === 'read' && it && it.t === 'page') schedulePageZoom();
+    if (!(S.view === 'read' && it && it.t === 'page')) return;
+    /* 가로↔세로로 돌리면 1쪽↔2쪽 펼침이 바뀌므로 그릴 것도 바꾼다 */
+    if (spreadMode !== null && spreadMode !== isLandscapeWide()) { render(); return; }
+    schedulePageZoom();
   }, 120);
 }
 
@@ -1167,11 +1247,9 @@ function bindCommon() {
     else { S.view = 'lib'; render(); }
   });
   on('#reconnectBtn2', () => { setupRequested = true; S.view = 'lib'; render(); });
-  on('#railPrev', () => goPage(-1));
-  on('#railNext', () => goPage(1));
-  on('#sidePrev', () => go(-1));
-  on('#sideNext', () => go(1));
-  on('#railToc', openDrawer);
+  on('#sidePrev', () => turn(-1));
+  on('#sideNext', () => turn(1));
+  on('#chromeBtn', toggleChrome);
   on('#pzOut', () => pzStep(-1));
   on('#pzIn', () => pzStep(1));
   on('#pzFit', () => setPageZoom(1));
@@ -1375,18 +1453,28 @@ function go(delta) {
   render();
 }
 
-/* 책장 넘김 도우미: 실제 쪽 단위로 이동 */
+/* 책장 넘김: 2쪽 펼침에서는 두 쪽씩, 1쪽 보기에서는 한 쪽씩 넘긴다 */
 function goPage(delta) {
   const it = spined[S.unit];
-  if (it && it.t === 'page') {
-    const u = unitOfPage(it.p + delta);
-    if (u >= 0) {
-      S.lastPage = it.p + delta;
-      S.unit = u; queueCurrent(it.p + delta); saveState(); render(); return;
-    }
+  if (!it || it.t !== 'page') { go(delta); return; }
+  const t = pageTarget(delta);
+  const u = t == null ? -1 : unitOfPage(t);
+  if (u < 0) {
+    /* 책 첫장・끝장 — 그다음 단위(기출・오답)로 */
+    go(delta);
     return;
   }
-  go(delta);
+  S.lastPage = t;
+  S.unit = u;
+  queueCurrent(t);
+  saveState();
+  render();
+}
+/* 키보드・스와이프・양옆 탭이 모두 이 함수를 지나간다 */
+function turn(delta) {
+  const it = spined[S.unit];
+  if (it && it.t === 'page') goPage(delta);
+  else go(delta);
 }
 
 /* 설정: 어느 화면에서든 열고, 원래 화면으로 돌아온다 */
@@ -1439,6 +1527,13 @@ async function boot() {
     toast: m => toast(m)
   });
   loadState();
+  /* 새 배치(v5: 2쪽 펼침)로 오면 맞춤 배율은 다른 기준이라 한 번만 '맞춤'으로 되돌린다 */
+  try {
+    if (localStorage.getItem('ebook2027.layout') !== 'v5') {
+      localStorage.setItem('ebook2027.layout', 'v5');
+      S.pzoom = 1; S.pzTs = Date.now();
+    }
+  } catch (e) { /* 무시 */ }
   buildSpine();
   pdfjsLib.GlobalWorkerOptions.workerSrc = 'pdfjs.worker.min.js';
   const meta = await DB.get('meta', 'pdfmeta').catch(() => null);
@@ -1498,10 +1593,33 @@ document.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('keydown', e => {
     if (e.target.tagName === 'INPUT') return;
     if (S.view !== 'read') return;
-    if (e.key === 'ArrowRight' || e.key === 'PageDown') go(1);
-    if (e.key === 'ArrowLeft' || e.key === 'PageUp') go(-1);
-    if (e.key === 'Escape') closeDrawer();
+    if (e.key === 'ArrowRight' || e.key === 'PageDown') turn(1);
+    if (e.key === 'ArrowLeft' || e.key === 'PageUp') turn(-1);
+    if (e.key === 'Escape') { closeDrawer(); if (chromeHidden) toggleChrome(); }
   });
+
+  /* ── 책 가운데를 탭하면 위 메뉴가 나왔다 사라진다 / 양옆 가장자리 탭은 쪽 넘김 ── */
+  let tapGuard = 0, downPt = null;
+  document.addEventListener('pointerdown', e => { downPt = { x: e.clientX, y: e.clientY }; }, { passive: true });
+  document.addEventListener('click', e => {
+    if (S.view !== 'read') return;
+    const it = spined[S.unit];
+    if (!it || it.t !== 'page') return;
+    if (Date.now() < tapGuard) return;                       /* 스와이프 뒤 따라오는 클릭은 무시 */
+    if (downPt && (Math.abs(e.clientX - downPt.x) > 9 || Math.abs(e.clientY - downPt.y) > 9)) return;
+    const t = e.target;
+    if (!t || !t.closest) return;
+    if (t.closest('button, a, input, select, textarea, label, .drawer, .zoom, .pzgrp, .pghead')) return;
+    const pw = $('#pw');
+    if (!pw) return;
+    const r = pw.getBoundingClientRect();
+    if (e.clientY < r.top - 24 || e.clientY > r.bottom + 12) return;
+    const edge = Math.min(240, Math.max(56, r.width * 0.16));
+    if (e.clientX <= r.left + edge) { turn(-1); return; }
+    if (e.clientX >= r.right - edge) { turn(1); return; }
+    toggleChrome();
+  });
+
   let sx = 0, sy = 0, moved = false, inPage = false;
   document.addEventListener('touchstart', e => {
     if (e.touches.length !== 1) return;
@@ -1516,7 +1634,7 @@ document.addEventListener('DOMContentLoaded', () => {
     /* 확대해서 페이지 안을 드래그하는 중이면 쪽 넘김 대신 스크롤에 맡긴다 */
     if (inPage && S.pzoom > 1.001) return;
     const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
-    if (Math.abs(dx) > 60 && Math.abs(dy) < 80) go(dx < 0 ? 1 : -1);
+    if (Math.abs(dx) > 60 && Math.abs(dy) < 80) { tapGuard = Date.now() + 450; turn(dx < 0 ? 1 : -1); }
   }, { passive: true });
 
   window.addEventListener('resize', onViewportResize);
