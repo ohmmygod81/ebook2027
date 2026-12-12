@@ -440,6 +440,7 @@ window.CBT = (function () {
     }
     return `<div class="cx-wrong cxsec"><div class="filters" id="cxWf">${chips}</div>${CYC_LEGEND}${body}</div>`;
   }
+  const wrongTotal = () => pickWrong(C.wf).length;
   function wrongView() {
     const rows = pickWrong(C.wf);
     return `<div class="quiz-sec cxsec">
@@ -627,7 +628,7 @@ window.CBT = (function () {
 
   return {
     init, after, libSection, viewRounds, viewExam, examTitle,
-    wrongScope, wrongTabs, wrongView, wrongBody,
+    wrongScope, wrongTabs, wrongView, wrongBody, wrongTotal,
     snapshot, canResume, applyPos, openRounds, openExam,
     kind: 'cbt'
   };

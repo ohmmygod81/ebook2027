@@ -893,7 +893,7 @@ function viewWrong() {
     });
   }
   return `<div class="quiz-sec">
-    <div class="quiz-hd"><span class="kh">오답</span><h2>오답노트</h2><span class="cnt">${picked.length}문제</span></div>
+    <div class="quiz-hd"><span class="kh">오답</span><h2>오답노트</h2><span class="cnt">${picked.length + (window.CBT && CBT.wrongScope() === 'both' ? CBT.wrongTotal() : 0)}문제</span></div>
     <div class="quiz-sub">틀린 문제(✕)와 애매한 문제(△)를 함께 모아 이어서 풀 수 있어요.</div>
     ${window.CBT ? CBT.wrongTabs() : ''}
     <div class="filters">${chips}</div>
