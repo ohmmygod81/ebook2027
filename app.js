@@ -1609,7 +1609,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (downPt && (Math.abs(e.clientX - downPt.x) > 9 || Math.abs(e.clientY - downPt.y) > 9)) return;
     const t = e.target;
     if (!t || !t.closest) return;
-    if (t.closest('button, a, input, select, textarea, label, .drawer, .zoom, .pzgrp, .pghead')) return;
+    if (t.closest('button, a, input, select, textarea, label, .drawer, .zoom, .setup, .toast, .pzgrp, .pghead')) return;
     const pw = $('#pw');
     if (!pw) return;
     const r = pw.getBoundingClientRect();
