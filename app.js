@@ -30,16 +30,6 @@ const pad3 = n => String(n).padStart(3, '0');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const escapeHtml = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-/* ── 구글 드라이브에 올려 둔 27년 개정판 PDF ──
-   기기에 PDF가 없을 때 바로 내려받거나 파일 앱에서 고를 수 있게 열어 준다. */
-const DRIVE_PDF_URL = 'https://drive.google.com/file/d/1BRb_8JqAX9-eKKRl1_i4zT16B_W3flpR/view?usp=drive_link';
-const DRIVE_NOTE = '구글 드라이브에서 내려받거나 파일 앱 → Google Drive에서 선택하세요';
-function driveOpenHtml(small) {
-  return `<a class="drvlink${small ? ' sm' : ''}" href="${DRIVE_PDF_URL}" target="_blank" rel="noopener noreferrer">
-      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.6v9.8"/><path d="M8.3 10.7 12 14.4l3.7-3.7"/><path d="M5 17.6v1.1a1.9 1.9 0 0 0 1.9 1.9h10.2a1.9 1.9 0 0 0 1.9-1.9v-1.1"/></svg>
-      <span>Google Drive에서 PDF 열기</span></a>`;
-}
-
 /* ───────────────────────── 상태 ───────────────────────── */
 const S = {
   view: 'lib',
@@ -533,8 +523,6 @@ function viewLib() {
         <button class="btn sm" id="reconnectBtn">PDF 다시 연결</button>
         <button class="btn sm" id="setBtn">설정</button>
       </div>
-      ${driveOpenHtml()}
-      <p class="drvnote">${DRIVE_NOTE}</p>
     </div>
   </div>`;
 }
@@ -800,8 +788,6 @@ function viewSet() {
       <button class="btn" id="reconnectBtn2">PDF 다시 연결</button>
       <button class="btn ghost" id="clearPages">이미지 캐시 비우기</button>
     </div>
-    ${driveOpenHtml()}
-    <p class="drvnote">${DRIVE_NOTE}</p>
     <p class="lib-sub" style="font-size:12px;margin-top:14px">
       회독 기록은 이 기기에 저장되고, 아이폰·아이패드가 같은 경로로 맞춰집니다.<br>
       브라우저 데이터를 지우면 회독 기록과 PDF 캐시가 함께 사라집니다.</p>
@@ -855,7 +841,7 @@ async function loadPageInto(n) {
   if (blob) { showPageImage(n, blob); return; }
   queueCurrent(n);
   const doc = await ensurePdfDoc();
-  if (!doc) { if (ld) ld.innerHTML = `<div class="plmiss"><span>PDF를 먼저 연결해 주세요.</span>${driveOpenHtml(true)}<p class="drvnote">${DRIVE_NOTE}</p></div>`; return; }
+  if (!doc) { if (ld) ld.innerHTML = '<span>PDF를 먼저 연결해 주세요.</span>'; return; }
   try {
     const b = await renderPageBlob(n);
     PDFX.mem.set(n, b);

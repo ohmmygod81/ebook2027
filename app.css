@@ -204,20 +204,6 @@ html.dark .pagewrap img, :root.dark .pagewrap img{box-shadow:0 3px 16px rgba(0,0
 .btn.ghost{background:transparent}
 .btn.sm{padding:8px 12px;font-size:13px;min-height:36px;border-radius:10px}
 
-/* ── 구글 드라이브 원본 PDF 바로 열기 ── */
-.drvlink{
-  display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:10px;
-  padding:10px 14px;min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--card);
-  color:var(--ink2);font-size:14px;font-weight:700;text-decoration:none;letter-spacing:-.02em
-}
-.drvlink svg{flex:0 0 auto;color:var(--coral)}
-.drvlink:active{background:var(--pink2)}
-.drvlink.sm{min-height:40px;padding:8px 12px;font-size:13px;border-radius:10px}
-.drvnote{margin:7px 0 0;font-size:12px;line-height:1.45;color:var(--mut);text-align:center}
-/* 이론 페이지에서 PDF가 없을 때 — 페이지 영역 가운데 안내 + 드라이브 열기 */
-.pagewrap .loading .plmiss{display:flex;flex-direction:column;align-items:center;width:100%;max-width:340px;padding:0 14px;text-align:center}
-.plmiss .drvlink{margin-top:12px}
-
 .sec-h{display:flex;align-items:baseline;gap:8px;margin:26px 2px 10px}
 .sec-h b{font-size:13px;letter-spacing:.06em;color:var(--mut);font-weight:800}
 .sec-h .rule{flex:1 1 auto;height:1px;background:var(--line)}
