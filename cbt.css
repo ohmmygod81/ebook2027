@@ -1,0 +1,80 @@
+/* 📝 과년도 기출 (2019~2026 · 22회차 · 2,200문제) — 서재 메뉴 · 회차 목록 · 문제 카드
+   전자책 app.css 의 색·카드 규칙을 그대로 쓰고, 과년도에만 필요한 것만 더한다. */
+
+/* 서재 메뉴 */
+.cx-sech{margin-top:2px}
+.cx-entry{width:100%}
+.cx-entry .subj-no{font-size:15px;letter-spacing:0}
+.cx-quick{display:flex;gap:6px;overflow-x:auto;padding:8px 0 2px;scrollbar-width:none}
+.cx-quick::-webkit-scrollbar{display:none}
+.cx-quick .fchip{cursor:pointer}
+
+/* 회차 목록 */
+.cx-stats{display:flex;gap:12px;margin:2px 0 14px;padding:12px 0;border-top:1px solid var(--line2);border-bottom:1px solid var(--line2)}
+.cx-stats div{flex:1 1 0}
+.cx-stats b{display:block;font-size:19px;font-weight:900;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.cx-stats span{font-size:11px;color:var(--mut)}
+.cx-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+@media (min-width:760px){.cx-grid{grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}}
+.cx-round{
+  display:block;width:100%;text-align:left;cursor:pointer;
+  background:var(--card);border:1px solid var(--line);border-radius:14px;
+  padding:11px 12px 12px;box-shadow:var(--shadow);font:inherit;color:inherit;
+  transition:transform .12s ease,background .12s ease;
+}
+.cx-round:active{transform:scale(.985);background:var(--pink2)}
+.cx-round.has{border-color:var(--line)}
+.cx-rtop{display:flex;align-items:baseline;justify-content:space-between;gap:6px}
+.cx-rtop b{font-size:14.5px;font-weight:800;letter-spacing:-.02em}
+.cx-rpct{font-size:11.5px;font-weight:800;color:var(--coral);font-variant-numeric:tabular-nums}
+.cx-rsub{display:block;font-size:10.5px;color:var(--mut);margin-top:2px;font-variant-numeric:tabular-nums}
+.cx-round .mini-bar{display:block;margin-top:7px}
+
+/* 회차 풀이 머리 */
+.cx-fbar{display:block;margin:0 0 2px}
+.cx-fbar .cyclebar{display:flex;align-items:center;gap:8px;padding:0 0 8px}
+.cx-fbar .cx-cycseg{flex:0 1 auto;display:flex;max-width:520px;min-width:0}
+.cx-fbar .cx-cycseg button{flex:1 1 0;min-width:52px}
+.cx-cyclebar .cx-cycseg{display:flex}
+.cx-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:16px 0 4px}
+.cx-nav .btn{flex:1 1 0;justify-content:center;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* 문제 카드 — 전자책 기출과 같은 모양, 과년도 데이터용 내용만 */
+.cxq .qtext img,.cxq .chs img,.cxq .cx-exp img{
+  max-width:100%;height:auto;display:block;margin:8px auto;max-height:min(32vh,320px);
+}
+.cxq math{font-size:1.02em;display:inline-block;max-width:100%;vertical-align:baseline}
+.cxq math svg{max-width:none}
+.cxq .cx-exp{margin-top:8px;font-size:15px;line-height:1.62;color:var(--ink2)}
+.cxq .cx-exp img{margin:8px auto}
+.cx-tip{
+  margin-top:9px;padding:9px 11px;border-radius:11px;background:var(--pink2);
+  font-size:13.5px;line-height:1.55;color:var(--ink2);
+}
+.cx-tip b{color:var(--coral);font-weight:800;margin-right:5px;font-size:11.5px;letter-spacing:.02em}
+.cx-tip span{display:inline}
+.cx-memo{display:flex;align-items:center;gap:7px;margin-top:10px;padding-top:9px;border-top:1px dashed var(--line)}
+.cx-memo .lb{font-size:10.5px;font-weight:800;color:var(--mut);letter-spacing:.02em;flex:0 0 auto}
+.cx-memo input{
+  flex:1 1 auto;min-width:0;font:inherit;font-size:13px;color:var(--ink);
+  background:var(--paper);border:1px solid var(--line);border-radius:9px;padding:7px 9px;
+}
+.cx-memo input::placeholder{color:var(--mut)}
+.cx-memo input:focus{outline:none;border-color:var(--coral)}
+
+/* 오답노트 범위 탭 */
+.cx-wtabs{display:flex;gap:6px;margin:0 0 10px}
+.cx-wtabs button{
+  flex:1 1 0;min-width:0;cursor:pointer;font:inherit;font-size:12px;font-weight:700;
+  padding:8px 6px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink2);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.cx-wtabs button.on{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+:root.dark .cx-wtabs button.on{background:var(--coral);border-color:var(--coral);color:#fff}
+.cx-wtabs button em{font-style:normal;font-size:10.5px;opacity:.72;margin-left:3px;font-variant-numeric:tabular-nums}
+
+@media (max-width:360px){
+  .cx-grid{gap:6px}
+  .cx-round{padding:10px 10px 11px;border-radius:12px}
+  .cx-rtop b{font-size:13.5px}
+}
