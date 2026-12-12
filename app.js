@@ -560,7 +560,7 @@ function viewPage(it) {
   const rail = part ? `<aside class="prail" aria-label="이 페이지 정보">
       <div class="rk">${escapeHtml(SUBJ_NAME[m.subj])} · Ch ${pad2(m.ch)}</div>
       <h3>${escapeHtml(m.partTitle)}</h3>
-      <div class="rm">${escapeHtml(m.chTitle)}<br>${it.p} / ${PDFX.total}쪽</div>
+      <div class="rm">${escapeHtml(m.chTitle)}</div>
       <div class="rh">CheatKey</div>
       ${keys.length
         ? `<ol>${keys.map(k => `<li><span class="kn">${pad2(k.no)}</span><span>${escapeHtml(k.title)}</span></li>`).join('')}</ol>`
