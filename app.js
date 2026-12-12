@@ -479,11 +479,14 @@ function schedulePosPush() {
 }
 async function pushPos() {
   posPushTimer = null;
-  if (Date.now() < posMuteUntil) return;
   const o = posSnapshot();
   if (!o) return;
   const sig = posSignature(o);
-  if (sig === posSig) return;
+  if (sig === posSig) return;                                  /* 서버와 같은 자리면 쓰지 않는다 */
+  if (Date.now() < posMuteUntil) {                             /* 방금 받은 위치를 되쓰던 중이면 조금 뒤에 */
+    posPushTimer = setTimeout(pushPos, posMuteUntil - Date.now() + 60);
+    return;
+  }
   posSig = sig;
   try {
     await fetch(POSURL, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(o) });
