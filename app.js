@@ -732,12 +732,12 @@ function viewPage(it) {
   const m = PART_OF_PAGE[it.p] || PART_OF_PAGE[lead];
   const part = m ? PART[`${m.subj}#${m.part}`] : null;
   /* 페이지 위 머리줄: 과목 · PART 이름 + 그 PART 기출 바로가기 + 페이지 크기 조절.
-     우측 고정 레일을 없얬으므로 PART 기출 이동은 이 한 출에서 바로 누를 수 있게 한다. */
+     우측 고정 레일을 없앴으므로 PART 기출 이동은 이 한 줄에서 바로 누를 수 있게 한다. */
   const pz = `<div class="pzgrp" id="pzGrp" role="group" aria-label="페이지 크기 조절">
         <button id="pzOut" aria-label="페이지 축소" title="축소">−</button>
         <span class="pzval" id="pzVal" aria-live="polite">맞춤</span>
         <button id="pzIn" aria-label="페이지 확대" title="확대">+</button>
-        <button class="pzfit" id="pzFit" aria-label="화면에 맞춰기" title="화면맞춤으로 되돌리기">화면맞춤</button>
+        <button class="pzfit" id="pzFit" aria-label="화면에 맞추기" title="화면맞춤으로 되돌리기">화면맞춤</button>
       </div>`;
   const gq = (part && part.questions.length)
     ? `<button class="gchip" data-quiz="${m.subj}#${m.part}" aria-label="이 PART 기출 ${part.questions.length}문제로 이동">기출 <b>${part.questions.length}</b> →</button>` : '';
@@ -1033,7 +1033,7 @@ async function loadLeafInto(n) {
   let img = document.getElementById('pgImg-' + n);
   if (!img) return;
   const cached = await getBlobCached(n);
-  img = document.getElementById('pgImg-' + n);        /* 그사이 다시 그려졌을 수 있다 */
+  img = document.getElementById('pgImg-' + n);        /* 그 사이 다시 그려졌을 수 있다 */
   if (!img) return;
   if (cached) { paintLeaf(img, n, cached); return; }
   queueCurrent(n);
@@ -1460,7 +1460,7 @@ function goPage(delta) {
   const t = pageTarget(delta);
   const u = t == null ? -1 : unitOfPage(t);
   if (u < 0) {
-    /* 책 첫장・끝장 — 그다음 단위(기출・오답)로 */
+    /* 책 첫 장·끝 장 — 그다음 단위(기출·오답)로 */
     go(delta);
     return;
   }
