@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="치트키 27">
+<meta name="theme-color" content="#FCFAF7">
+<meta name="format-detection" content="telephone=no">
+<title>2027 전기기사 필기 치트키 · 휴대폰</title>
+<link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png">
+<link rel="icon" href="../icon-192.png">
+<link rel="stylesheet" href="app.css?v=20261225a">
+<link rel="stylesheet" href="cbt.css?v=20261225a">
+</head>
+<body>
+
+<header class="bar">
+  <button class="icon-btn" id="homeBtn" aria-label="홈">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4.5 11.2 12 4.6l7.5 6.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.6 10.4V19h10.8v-8.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </button>
+  <button class="icon-btn" id="tocBtn" aria-label="목차">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+  </button>
+  <div class="bar-title">
+    <span class="kick" id="barKick">2027 개정판</span>
+    <div class="bar-line"><h1 id="barTitle">전기기사 필기 치트키</h1><span class="barpg" id="barPg" hidden>9/360</span></div>
+  </div>
+  <button class="icon-btn" id="wrongBtn" aria-label="오답노트">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 4h11l3 3v13H5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.5 9.5h7M8.5 13h7M8.5 16.5h4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+  </button>
+  <button class="icon-btn" id="setBtnTop" aria-label="설정">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="3.1" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3.4v2.1M12 18.5v2.1M4.8 7.9l1.8 1M17.4 15.1l1.8 1M4.8 16.1l1.8-1M17.4 8.9l1.8-1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+  </button>
+</header>
+
+<div class="progressbar" id="cacheBar" hidden><i id="cacheFill"></i></div>
+
+<main id="stage"></main>
+
+<!-- 이론 보기 좌우 넘김 (엄지가 닿는 양옆 가장자리) -->
+<button class="sidenav prev" id="sidePrev" aria-label="이전 쪽">‹</button>
+<button class="sidenav next" id="sideNext" aria-label="다음 쪽">›</button>
+
+<nav class="pager" id="pager" hidden>
+  <button id="prevBtn" class="pg prev" aria-label="이전"><span>‹</span></button>
+  <div class="pgmid">
+    <span id="pgLabel">기출</span>
+    <span id="pgMeta" class="pgmeta"></span>
+  </div>
+  <button id="nextBtn" class="pg next" aria-label="다음"><span>›</span></button>
+</nav>
+
+<!-- 목차 서랍 -->
+<div id="drawer" class="drawer" hidden>
+  <div class="drawer-scrim" data-close></div>
+  <aside class="drawer-panel" role="dialog" aria-label="목차">
+    <div class="dr-head">
+      <b>목차</b>
+      <button class="icon-btn" id="drClose" aria-label="닫기">✕</button>
+    </div>
+    <div class="dr-body" id="drBody"></div>
+  </aside>
+</div>
+
+<!-- PDF 등록 (전체 / 과목별 분할) -->
+<div id="reg" class="sheetwrap" hidden>
+  <div class="sheet-scrim" data-regclose></div>
+  <section class="sheet-panel" role="dialog" aria-label="이론 PDF 등록">
+    <div class="sh-grab"></div>
+    <div class="sh-head">
+      <b>이론 PDF 등록</b>
+      <button class="icon-btn" id="regClose" aria-label="닫기">✕</button>
+    </div>
+    <div class="sh-tabs" id="regTabs">
+      <button data-tab="each" class="on">과목별로</button>
+      <button data-tab="all">전체 한 번에</button>
+    </div>
+    <div class="sh-body" id="regBody"></div>
+    <p class="sh-note">PDF는 <b>이 기기 안에만</b> 저장됩니다. 서버로 올리지 않습니다.</p>
+    <input type="file" id="regFile" class="filepick" accept="application/pdf,.pdf" tabindex="-1" aria-hidden="true">
+  </section>
+</div>
+
+<footer class="foot" id="foot" hidden>
+  <span>치트키 기출 743 · 과년도 2,200</span>
+  <span id="syncState">이 기기에 저장됨</span>
+</footer>
+
+<script src="../device-mode.js?v=20261225a"></script>
+<script src="../pdfjs.min.js"></script>
+<script src="../data.js?v=20261225b"></script>
+<script src="../cbt-data.js?v=20261225a"></script>
+<script src="../yt-map.js?v=20261225a"></script>
+<script src="cbt.js?v=20261225a"></script>
+<script src="app.js?v=20261225a"></script>
+</body>
+</html>
