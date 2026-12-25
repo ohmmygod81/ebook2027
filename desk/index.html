@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>전기기사 치트키 2027 · 태블릿·PC</title>
+<link rel="icon" type="image/png" sizes="192x192" href="../icon-192.png?v=20261225a">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<script src="../device-mode.js?v=20261225a"></script>
+<link rel="stylesheet" href="app.css?v=20261225a">
+<link rel="stylesheet" href="cbt.css?v=20261225a">
+<link rel="stylesheet" href="unified-desk.css?v=20261225a">
+</head>
+<body>
+
+<!-- ── 상단 바(한 줄 슬림) ── -->
+<header class="bar" id="bar">
+  <button class="icon-btn" id="homeBtn" title="서재" aria-label="서재">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 11.2 12 4.6l7.5 6.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.6 10.4V19h10.8v-8.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </button>
+  <button class="icon-btn" id="tocBtn" title="목차 (M)" aria-label="목차">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+  </button>
+  <div class="bar-title">
+    <h1 id="barTitle">전기기사 필기 치트키</h1>
+    <span class="barpg" id="barPg" hidden>1–2 / 360</span>
+  </div>
+
+  <!-- 이론 보기 전용 도구 (한 줄 상단 바 안) -->
+  <div class="readtools" id="readTools" hidden>
+    <button class="gchip" id="barQuiz" hidden></button>
+    <span class="seg" id="spreadSeg" role="group" aria-label="쪽 보기">
+      <button data-sp="1">1쪽</button>
+      <button data-sp="2" class="on">2쪽</button>
+      <button data-sp="3">3쪽</button>
+    </span>
+    <span class="pzgrp" role="group" aria-label="페이지 크기 조절">
+      <button id="pzOut" title="축소" aria-label="축소">−</button>
+      <span class="pzval" id="pzVal">100%</span>
+      <button id="pzIn" title="확대" aria-label="확대">+</button>
+      <button class="pzfit" id="pzFit" title="화면에 맞추기">맞춤</button>
+    </span>
+    <button class="printbtn" id="printBtn" title="지금 보는 쪽을 인쇄">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 9V4.5h9V9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.4 17.4H5.2a2 2 0 0 1-2-2v-4.3a2 2 0 0 1 2-2h13.6a2 2 0 0 1 2 2v4.3a2 2 0 0 1-2 2h-1.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M7.4 14.3h9.2v5.2H7.4z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+      <span>인쇄</span>
+    </button>
+  </div>
+
+  <div class="bar-right">
+    <button class="icon-btn" id="ytBtn" title="유튜브 같이 보기" aria-label="유튜브 같이 보기" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10.3 9.3v5.4l4.6-2.7z" fill="currentColor"/></svg>
+    </button>
+    <button class="icon-btn" id="fsBtn" title="전체화면" aria-label="전체화면" aria-pressed="false">
+      <svg class="i-open" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.2V4h5.2M20 9.2V4h-5.2M4 14.8V20h5.2M20 14.8V20h-5.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <svg class="i-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.2 4v5.2H4M14.8 4v5.2H20M9.2 20v-5.2H4M14.8 20v-5.2H20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <button class="icon-btn" id="wrongBtn" title="오답노트" aria-label="오답노트">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11l3 3v13H5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.5 9.5h7M8.5 13h7M8.5 16.5h4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+    </button>
+    <button class="icon-btn" id="setBtnTop" title="설정" aria-label="설정">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.1" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3.4v2.1M12 18.5v2.1M4.8 7.9l1.8 1M17.4 15.1l1.8 1M4.8 16.1l1.8-1M17.4 8.9l1.8-1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="stage"></main>
+
+<!-- ── 목차 서랍 ── -->
+<div id="drawer" class="drawer" hidden>
+  <div class="drawer-scrim" data-close></div>
+  <aside class="drawer-panel" role="dialog" aria-label="목차">
+    <div class="dr-head">
+      <b>목차</b>
+      <button class="icon-btn" id="drClose" aria-label="닫기">✕</button>
+    </div>
+    <div class="dr-body" id="drBody"></div>
+  </aside>
+</div>
+
+<!-- PDF는 공개 저장소에 올리지 않고, 이 PC 브라우저(IndexedDB)에 한 번만 저장한다 -->
+<input type="file" id="pdfInput" accept="application/pdf,.pdf" hidden>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="../pdfjs.min.js"></script>
+<script src="../data.js?v=20261225b"></script>
+<script src="../cbt-data.js?v=20261225a"></script>
+<script src="cbt.js?v=20261225a"></script>
+<script src="app.js?v=20261225a"></script>
+<link rel="stylesheet" href="yt.css?v=20261214b">
+<div class="ytgrip" id="ytGrip" title="끌어서 영상 크기 조절 · 더블클릭하면 기본 크기" hidden></div>
+<aside class="ytpane" id="ytPane" aria-label="유튜브" hidden>
+  <div class="yt-top" id="ytTop">
+    <div class="yt-bar">
+      <span class="yt-auto" id="ytAuto">⚡ 자동 연동</span>
+      <button class="yt-mode" id="ytModeBtn" type="button" aria-pressed="false">직접 입력</button>
+    </div>
+    <form id="ytForm" hidden><input id="ytUrl" type="text" placeholder="유튜브 주소 붙여넣기" autocomplete="off"><button class="btn sm" type="submit">재생</button></form>
+    <div class="ytbox" id="ytBox">영상 주소를 넣고 재생을 눌러 주세요</div>
+    <a id="ytOpen" target="_blank" rel="noopener noreferrer" hidden>안 나오면 유튜브에서 열기 ↗</a>
+    <p id="ytWarn" hidden>지금은 파일을 직접 연 상태라 유튜브가 재생을 막을 수 있어요(오류 153). 인터넷 주소(GitHub Pages)로 열면 됩니다.</p>
+  </div>
+  <div class="ytsep" id="ytSep" hidden></div>
+  <div class="yttoc" id="ytToc" hidden></div>
+</aside>
+<script src="../yt-map.js?v=20261225a"></script>
+<script src="yt.js?v=20261214b"></script>
+</body>
+</html>
