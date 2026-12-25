@@ -1,0 +1,24 @@
+/* 2027 전기기사 필기 치트키 · 통합 반응형 셸 (2026-12-25)
+   셸은 껍데기만 갖는다 — 실제 화면은 모드에 따라 phone/index.html 또는 desk/index.html iframe.
+   한 주소(/ebook2027/)로 어느 기기에서 열어도 그 기기에 맞는 화면이 뜬다. */
+:root{ --paper:#FCFAF7; --ink:#1D1D1F; --line:#E4E2E0; }
+html.dark{ --paper:#171514; --ink:#F1EBE7; --line:#332C2A; }
+html,body{margin:0;height:100%;background:var(--paper);overflow:hidden;-webkit-text-size-adjust:100%}
+body{height:100dvh}
+#appFrame{position:fixed;inset:0;width:100%;height:100%;border:0;display:block;background:var(--paper)}
+
+/* iOS 노치·홈인디케이터 여백 측정용(보이지 않음) — 셸이 재서 iframe 안 CSS 변수(--sat·--sar·--sab·--sal)로 넣어 준다 */
+#safeProbe{position:fixed;inset:0;visibility:hidden;pointer-events:none;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+
+/* 수동 기기 모드 전환기 — 기본은 숨김. 주소에 ?switch=1 을 붙이거나 Alt+Shift+D 로만 보인다 */
+#modeDock{position:fixed;left:10px;bottom:10px;z-index:99;display:flex;align-items:center;gap:4px;
+  padding:5px 7px;border-radius:999px;background:rgba(29,29,31,.82);color:#fff;
+  font:700 12px/1 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;
+  box-shadow:0 6px 20px -6px rgba(0,0,0,.45);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+#modeDock[hidden]{display:none!important}
+#modeDock .md-lbl{opacity:.72;padding:0 3px}
+#modeDock button{border:0;border-radius:999px;background:transparent;color:#fff;font:inherit;
+  padding:7px 11px;cursor:pointer;min-height:30px}
+#modeDock button.on{background:#fff;color:#1D1D1F}
+noscript{display:block;padding:24px;font:15px/1.6 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",sans-serif;color:#1D1D1F}

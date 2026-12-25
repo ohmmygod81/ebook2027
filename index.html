@@ -6,98 +6,29 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="치트키 27 전자책">
+<meta name="apple-mobile-web-app-title" content="치트키 27">
 <meta name="theme-color" content="#FCFAF7">
+<meta name="format-detection" content="telephone=no">
 <title>2027 전기기사 필기 치트키 · 전자책 + 회독 기출</title>
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="app.css?v=20261213m">
-<link rel="stylesheet" href="cbt.css?v=20261213h">
+<link rel="stylesheet" href="shell.css">
 </head>
 <body>
-
-<header class="bar">
-  <button class="icon-btn" id="homeBtn" aria-label="홈">
-    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4.5 11.2 12 4.6l7.5 6.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.6 10.4V19h10.8v-8.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
-  </button>
-  <button class="icon-btn" id="tocBtn" aria-label="목차">
-    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
-  </button>
-  <div class="bar-title">
-    <span class="kick">2027 개정판</span>
-    <div class="bar-line"><h1 id="barTitle">전기기사 필기 치트키</h1><span class="barpg" id="barPg" hidden>9/360</span></div>
-  </div>
-  <button class="icon-btn" id="chromeBtn" aria-label="메뉴 숨기고 책만 보기" title="메뉴 숨기고 책만 보기" hidden>
-    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 13.5 12 6l8 7.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 19h16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
-  </button>
-  <button class="icon-btn" id="wrongBtn" aria-label="오답노트">
-    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 4h11l3 3v13H5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.5 9.5h7M8.5 13h7M8.5 16.5h4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-  </button>
-  <button class="icon-btn" id="setBtnTop" aria-label="설정">
-    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="3.1" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3.4v2.1M12 18.5v2.1M4.8 7.9l1.8 1M17.4 15.1l1.8 1M4.8 16.1l1.8-1M17.4 8.9l1.8-1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-  </button>
-</header>
-
-<div class="progressbar" id="cacheBar" hidden><i id="cacheFill"></i></div>
-
-<main id="stage"></main>
-
-<!-- 메뉴를 숨긴 채 읽을 때 남는 작은 쪽수 -->
-<div class="pgfloat" id="pgFloat" hidden aria-live="polite"></div>
-
-<nav class="pager" id="pager" hidden>
-  <button id="prevBtn" class="pg prev" aria-label="이전">‹</button>
-  <div class="pgmid">
-    <span id="pgLabel">기출</span>
-    <span id="pgMeta" class="pgmeta"></span>
-  </div>
-  <button id="nextBtn" class="pg next" aria-label="다음">›</button>
-</nav>
-
-<!-- 목차 서랍 -->
-<div id="drawer" class="drawer" hidden>
-  <div class="drawer-scrim" data-close></div>
-  <aside class="drawer-panel" role="dialog" aria-label="목차">
-    <div class="dr-head">
-      <b>목차</b>
-      <button class="icon-btn" id="drClose" aria-label="닫기">✕</button>
-    </div>
-    <div class="dr-body" id="drBody"></div>
-  </aside>
+<!-- 여는 기기(폰·태블릿·PC)에 맞는 화면을 이 칸에 띄운다: phone/index.html 또는 desk/index.html -->
+<iframe id="appFrame" title="2027 전기기사 필기 치트키" allowfullscreen
+        allow="fullscreen; autoplay; encrypted-media; picture-in-picture; clipboard-write"></iframe>
+<div id="safeProbe" aria-hidden="true"></div>
+<div id="modeDock" hidden role="group" aria-label="기기 모드 수동 전환">
+  <span class="md-lbl">기기 모드</span>
+  <button type="button" data-m="phone">폰</button>
+  <button type="button" data-m="tablet">태블릿</button>
+  <button type="button" data-m="pc">PC</button>
+  <button type="button" data-m="auto">자동</button>
 </div>
-
-<!-- PDF 첫 등록 -->
-<div id="setup" class="setup" hidden>
-  <div class="setup-card">
-    <div class="sc-kick">2027 개정판 · 360쪽</div>
-    <h2 class="sc-title">전자책을 한 번만<br>연결해 주세요</h2>
-    <p class="sc-body">가지고 계신 <b>치트키 27년 개정판 PDF</b>를 이 기기에서 한 번 고르면,
-      앱이 360쪽을 미리 이미지로 바꿔 기기에 저장합니다. 그 다음부터는 인터넷 없이도
-      책장을 넘기듯 바로 열립니다.</p>
-    <ul class="sc-list">
-      <li>PDF 파일은 <b>이 기기 안에만</b> 저장됩니다. 서버로 올리지 않습니다.</li>
-      <li>첫 변환은 360쪽 기준 3~6분, 진행률이 보이고 그 사이에도 읽을 수 있습니다.</li>
-      <li>브라우저 데이터를 지우면 다시 연결해야 합니다.</li>
-    </ul>
-    <label class="sc-pick">
-      <input type="file" id="pdfInput" accept="application/pdf,.pdf">
-      <span>PDF 파일 고르기</span>
-    </label>
-    <button class="setup-close" id="setupClose" hidden aria-label="닫기">✕</button>
-    <p class="sc-note" id="setupNote">파일은 아이폰·아이패드의 ‘파일’ 앱에서 고를 수 있습니다.</p>
-  </div>
-</div>
-
-<footer class="foot" id="foot" hidden>
-  <span>기출 743문제 · 이론 360쪽</span>
-  <span id="syncState">기기에 저장됨</span>
-</footer>
-
-<script src="pdfjs.min.js"></script>
-<script src="data.js?v=20261225b"></script>
-<script src="cbt-data.js?v=20261213h"></script>
-<script src="cbt.js?v=20261213h"></script>
-<script src="app.js?v=20261213m"></script>
+<noscript>이 앱은 자바스크립트가 필요합니다. 브라우저에서 자바스크립트를 켜 주세요.</noscript>
+<script src="device-mode.js?v=20261225a"></script>
+<script src="shell.js?v=20261225a"></script>
 </body>
 </html>
