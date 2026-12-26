@@ -8,9 +8,9 @@
 <link rel="icon" type="image/png" sizes="192x192" href="../icon-192.png?v=20261225a">
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <script src="../device-mode.js?v=20261225a"></script>
-<link rel="stylesheet" href="app.css?v=20261226c">
+<link rel="stylesheet" href="app.css?v=20261226d">
 <link rel="stylesheet" href="cbt.css?v=20261225a">
-<link rel="stylesheet" href="unified-desk.css?v=20261226c">
+<link rel="stylesheet" href="unified-desk.css?v=20261226d">
 </head>
 <body>
 
@@ -34,6 +34,11 @@
       <button data-sp="1" class="on">1쪽</button>
       <button data-sp="2">2쪽</button>
     </span>
+    <button class="qftoggle" id="qFilterBtn" type="button" aria-expanded="false" aria-controls="bqBar" title="학습 싸이클·필터 보기" aria-label="학습 싸이클·필터 보기" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.2 5.4h15.6l-5.9 6.8v6.3l-3.8-1.9v-4.4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+      <span>필터</span>
+      <i class="qfd" aria-hidden="true"></i>
+    </button>
     <span class="pzgrp" role="group" aria-label="페이지 크기 조절">
       <button id="pzOut" title="축소" aria-label="축소">−</button>
       <span class="pzval" id="pzVal">100%</span>
@@ -86,8 +91,8 @@
 <script src="../data.js?v=20261225b"></script>
 <script src="../cbt-data.js?v=20261225a"></script>
 <script src="cbt.js?v=20261225a"></script>
-<script src="app.js?v=20261226c"></script>
-<link rel="stylesheet" href="yt.css?v=20261226c">
+<script src="app.js?v=20261226d"></script>
+<link rel="stylesheet" href="yt.css?v=20261226d">
 <div class="ytgrip" id="ytGrip" title="끌어서 영상 크기 조절 · 더블클릭하면 기본 크기" hidden></div>
 <aside class="ytpane" id="ytPane" aria-label="유튜브" hidden>
   <div class="yt-top" id="ytTop">
@@ -104,6 +109,6 @@
   <div class="yttoc" id="ytToc" hidden></div>
 </aside>
 <script src="../yt-map.js?v=20261225a"></script>
-<script src="yt.js?v=20261226c"></script>
+<script src="yt.js?v=20261226d"></script>
 </body>
 </html>

@@ -169,9 +169,9 @@
   }
   $('ytBtn').onclick = toggle;
 
-  /* ── 경계선 끌기: 영상 칸 25~74% (기본 66vw — 1쪽 화면에서 영상 최대 크기, 2026-12-26) ── */
+  /* ── 경계선 끌기: 영상 칸 25~74% (기본 55vw — 교재 45% : 영상 55%, 2026-12-26 복귀) ── */
   const grip = $('ytGrip');
-  const YT_DEF = 66, YT_MIN = 25, YT_MAX = 74;
+  const YT_DEF = 55, YT_MIN = 25, YT_MAX = 74;
   let pct = YT_DEF;
   function setW(v) { pct = Math.min(YT_MAX, Math.max(YT_MIN, v)); document.documentElement.style.setProperty('--ytw', pct + 'vw'); }
   function done() {
@@ -180,7 +180,15 @@
     save(WKEY, pct);
     window.dispatchEvent(new Event('resize'));           /* 교재를 새 폭에 맞춰 다시 그린다 */
   }
-  try { setW(parseFloat(localStorage.getItem(WKEY)) || YT_DEF); } catch (e) { setW(YT_DEF); }
+  /* 저장된 폭이 없거나, 예전 기본값(66vw — 더블클릭 복귀 값)과 똑같이 저장돼 있으면 새 기본 55vw로 연다.
+     사용자가 직접 끌어 둔 다른 값(예: 72.4)은 그대로 존중한다. */
+  function savedW() {
+    let v = NaN;
+    try { v = parseFloat(localStorage.getItem(WKEY)); } catch (e) { }
+    if (!isFinite(v) || Math.abs(v - 66) < 0.01) return YT_DEF;
+    return v;
+  }
+  try { setW(savedW()); } catch (e) { setW(YT_DEF); }
   grip.onpointerdown = e => { e.preventDefault(); grip.setPointerCapture(e.pointerId); grip.classList.add('drag'); document.body.classList.add('yt-drag'); };
   grip.onpointermove = e => { if (grip.classList.contains('drag')) setW((window.innerWidth - e.clientX) / window.innerWidth * 100); };
   grip.onpointerup = grip.onpointercancel = done;

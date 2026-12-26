@@ -872,6 +872,7 @@ function render() {
   notifyShellTheme();
   document.documentElement.style.setProperty('--qfs', S.fontScale);
   syncSpread(false);            /* 폭이 좁으면 그리기 전에 1쪽으로 내린다 */
+  if (S.view !== 'readq') { bqBarOpen = false; paintFilterBtn(); }   /* 기출 화면을 벗어나면 필터 바는 다시 닫힘 */
   const stage = $('#stage');
   stage.className = 'view-' + S.view;
   if (S.view === 'lib') stage.innerHTML = viewLib();
@@ -927,9 +928,10 @@ function afterRender() {
     const sk = S.part ? S.part.split('#')[0] : '';
     bar.textContent = p ? `${SUBJ_NAME[sk] || ''} PART ${pad2(p.no)} 기출` : '기출';
     if (bp) bp.hidden = false;
-    /* 기출 화면의 상단 바: 1·2쪽 전환만 두고(배율·인쇄는 CSS로 숨김) '이 PART 기출' 칩은 숨긴다 */
+    /* 기출 화면의 상단 바: 1·2쪽 전환과 '필터' 토글만 두고(배율·인쇄는 CSS로 숨김) '이 PART 기출' 칩은 숨긴다 */
     const bq = $('#barQuiz'); if (bq) { bq.hidden = true; bq.dataset.quiz = ''; }
     paintSpreadSeg();
+    paintFilterBtn();
     paintBookQuiz();
   } else if (S.view === 'quiz') {
     const p = S.part ? PART[S.part] : null;
@@ -1013,6 +1015,27 @@ const BQ_GAP = 14;             /* 쪽과 쪽 사이 간격 — 이론 펼침(.sp
 const BQ_PAD = 2;              /* 쪽 아래 여유(px) */
 const BQ_MAX_PER_PAGE = 4;     /* 한 쪽 최대 4문제 (짧은 문제는 4, 보통 3, 그림 큰 문제는 1~2) */
 let bqTotal = 0;               /* 지금 필터의 기출 쪽 수 */
+/* 2026-12-26 사용자 요청: 상단 '학습 싸이클·필터' 바(.bqbar)는 기본 숨김 — 교재 종이 면을 최대로.
+   상단 툴바의 '필터' 버튼(#qFilterBtn)으로만 펼치고 접는다. 기출 화면을 벗어나면 다시 닫힘. */
+let bqBarOpen = false;
+function paintFilterBtn() {
+  const b = $('#qFilterBtn');
+  if (!b) return;
+  const act = (S.filters[S.part] || 'all') !== 'all';
+  b.hidden = S.view !== 'readq';
+  b.classList.toggle('on', bqBarOpen);
+  b.classList.toggle('act', act);
+  b.setAttribute('aria-expanded', String(bqBarOpen));
+  const t = (bqBarOpen ? '학습 싸이클·필터 숨기기' : '학습 싸이클·필터 보기') + (act ? ' · 필터 적용 중' : '');
+  b.title = t; b.setAttribute('aria-label', t);
+}
+function setBqBarOpen(open) {
+  bqBarOpen = !!open;
+  const bar = $('#bqBar');
+  if (bar) bar.hidden = !bqBarOpen;
+  paintFilterBtn();
+  if (S.view === 'readq') paintBookQuiz();   /* 바가 차지한/비운 높이만큼 쪽 크기를 다시 맞춘다 */
+}
 /* 인라인 그림(data URI) 문제는 그림 디코딩이 끝나야 높이를 정확히 잴 수 있다 →
    미리 읽어 두고 다 되면 다시 그린다(그 전에는 잠정 배치). */
 const bqImgReady = new Set();
@@ -1208,6 +1231,8 @@ function paintBookQuiz() {
   }
   bindCards();
 
+  paintFilterBtn();                  /* '필터 적용 중' 점 표시를 지금 필터에 맞춘다 */
+
   /* 4) 상단 바 쪽수·화살표 상태 */
   const bp = $('#barPg');
   if (bp) {
@@ -1300,7 +1325,7 @@ function viewReadQ() {
   /* 2026-12-26: 세로 스크롤 목록 → PDF 이론처럼 종이책 펼침. 슬림 툴바(싸이클·필터)는 책 바깥쪽 위에 */
   return `<div class="reader readq${tocPanelOpen && !window.ytOn ? '' : ' no-toc'}">
     <div class="pagecol">
-      <div class="bqbar" id="bqBar">
+      <div class="bqbar" id="bqBar"${bqBarOpen ? '' : ' hidden'}>
         <div class="cyclebar"><span class="cbl">학습 싸이클</span><span class="seg cycseg">${cycSeg}</span></div>
         <div class="filters" id="qFilters">${chips}</div>
       </div>
@@ -1706,6 +1731,7 @@ function bindCommon() {
   on('#pzFit', () => setZoom(1));
   on('#backBtn', () => { S.view = 'lib'; render(); });
   $$('#spreadSeg button').forEach(b => b.onclick = () => setSpread(parseInt(b.dataset.sp, 10)));
+  on('#qFilterBtn', () => setBqBarOpen(!bqBarOpen));
   $$('#spSeg button').forEach(b => b.onclick = () => { setSpread(parseInt(b.dataset.sp, 10)); render(); });
   $$('#themeSeg button').forEach(b => b.onclick = () => { S.theme = b.dataset.t; document.documentElement.classList.toggle('dark', S.theme === 'dark'); lsCompatSave(); render(); });
   $$('#fsSeg button').forEach(b => b.onclick = () => { S.fontScale = parseFloat(b.dataset.f); lsCompatSave(); render(); });

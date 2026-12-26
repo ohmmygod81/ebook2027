@@ -64,6 +64,20 @@ img{max-width:100%}
 }
 .readtools .gchip:hover{background:var(--pink2);border-color:var(--pink)}
 .readtools .gchip b{color:var(--coral2);font-weight:900;font-variant-numeric:tabular-nums}
+/* 2026-12-26 · 기출 화면 전용 '필터' 토글 (상단 '학습 싸이클·필터' 바는 기본 숨김 — 이 버튼으로 펼침) */
+.readtools .qftoggle{
+  flex:0 0 auto;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;height:30px;
+  border:1px solid var(--line);background:var(--card);color:var(--ink2);
+  border-radius:999px;padding:0 11px 0 9px;font-size:12px;font-weight:800;line-height:1;cursor:pointer
+}
+.readtools .qftoggle svg{width:15px;height:15px;flex:0 0 auto}
+.readtools .qftoggle:hover{background:var(--pink2);border-color:var(--pink)}
+.readtools .qftoggle.on{background:var(--ink);border-color:var(--ink);color:var(--card)}
+:root.dark .readtools .qftoggle.on{background:var(--coral);border-color:var(--coral);color:#fff}
+.readtools .qftoggle .qfd{display:none;width:6px;height:6px;border-radius:50%;background:var(--coral);margin-left:1px}
+.readtools .qftoggle.act .qfd{display:block}
+.readtools .qftoggle.on .qfd{background:#fff}
+.readtools:not(.qmode) .qftoggle{display:none}
 .readtools .pzgrp button{height:26px;min-width:26px;font-size:14px}
 .readtools .pzgrp .pzval{min-width:42px;font-size:11.5px}
 .readtools .pzgrp .pzfit{padding:0 8px;font-size:11px}
@@ -559,7 +573,8 @@ html:fullscreen body,html:-webkit-full-screen body{height:100%}
 #stage .bqbar .fchip{ padding:4px 10px; min-height:30px; font-size:12px; }
 #stage .bqbar .fchip .badge{ font-size:10.5px; margin-left:4px; }
 
-#stage .bqsheet{ padding:10px 20px 12px; }
+/* 2026-12-26: 종이 면을 상단 헤더 바로 아래부터 바닥까지 최대로 — 여백을 이론 화면(.sheet 8px 20px)과 같게 */
+#stage .bqsheet{ padding:8px 20px; }
 #stage .bqspread{ align-items:flex-start; }
 
 /* 2026-12-26 · 『전기치트키』 실물 교재 톤: 그라데이션 없는 순백 종이 면 + 얇은 평면 테두리 */
@@ -766,5 +781,5 @@ html:fullscreen body,html:-webkit-full-screen body{height:100%}
 #stage .bqspread .bqcard .qtext, #stage .bqspread .bqcard .sol{ overflow-x:auto; scrollbar-width:none; }
 #stage .bqspread .bqcard .qtext::-webkit-scrollbar, #stage .bqspread .bqcard .sol::-webkit-scrollbar{ display:none; }
 
-/* 기출 화면 상단 바: 쪽 보기(1·2쪽)만 — 쪽 크기 조절·인쇄는 이론 전용 */
+/* 기출 화면 상단 바: 쪽 보기(1·2쪽)와 '필터' 토글만 — 쪽 크기 조절·인쇄는 이론 전용 */
 .readtools.qmode .pzgrp, .readtools.qmode .printbtn{ display:none !important; }
