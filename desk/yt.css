@@ -1,8 +1,8 @@
 /* ── 유튜브 같이 보기: 왼쪽 교재 · 오른쪽 영상 칸(위: 주소·영상 / 아래: 목차) ── */
-.ytpane{position:fixed;top:var(--hdr);right:0;bottom:0;width:var(--ytw,55vw);z-index:30;
+.ytpane{position:fixed;top:var(--hdr);right:0;bottom:0;width:var(--ytw,66vw);z-index:30;
   display:flex;flex-direction:column;gap:0;padding:0;background:var(--card);border-left:1px solid var(--line);overflow:hidden}
-body.yt-on #stage{margin-right:var(--ytw,55vw)}
-.ytgrip{position:fixed;top:var(--hdr);bottom:0;right:calc(var(--ytw,55vw) - 5px);width:10px;z-index:31;cursor:col-resize;touch-action:none}
+body.yt-on #stage{margin-right:var(--ytw,66vw)}
+.ytgrip{position:fixed;top:var(--hdr);bottom:0;right:calc(var(--ytw,66vw) - 5px);width:10px;z-index:31;cursor:col-resize;touch-action:none}
 .ytgrip::after{content:'';position:absolute;left:3px;top:calc(50% - 28px);width:4px;height:56px;border-radius:4px;background:var(--mut);opacity:.6}
 .ytgrip:hover::after,.ytgrip.drag::after{background:var(--coral);opacity:1}
 body.yt-drag{user-select:none;cursor:col-resize}
@@ -29,8 +29,10 @@ body.yt-drag .ytbox iframe{pointer-events:none}
 .ytpane form{display:flex;gap:6px}
 .ytpane input{flex:1;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--paper);color:var(--ink);font:inherit;font-size:13px}
 .ytpane .btn{flex:0 0 auto}
-.ytbox{aspect-ratio:16/9;flex:0 0 auto;max-height:52vh;background:#000;border-radius:10px;overflow:hidden;display:grid;place-items:center;color:#bbb;font-size:13px;text-align:center}
-.ytbox iframe{width:100%;height:100%;border:0}
+/* 영상 상자: 칸 너비를 꽉 채우고 16:9 비율 유지 — 창이 낮으면 높이에 맞춰 가로폭도 줄여
+   화면 밖으로 넘치지 않게 한다 (1쪽 화면에서 최대 크기 · 2026-12-26 사용자 요청) */
+.ytbox{aspect-ratio:16/9;flex:0 0 auto;width:100%;max-width:calc((100vh - var(--hdr) - 92px) * 16 / 9);margin:0 auto;background:#000;border-radius:10px;overflow:hidden;display:grid;place-items:center;color:#bbb;font-size:13px;text-align:center}
+.ytbox iframe{width:100%;height:100%;border:0;display:block}
 .ytpane a{color:var(--coral2);font-size:13px;font-weight:700}
 .ytpane p{margin:0;font-size:12px;color:var(--mut)}
 
@@ -45,7 +47,10 @@ body.yt-drag .ytbox iframe{pointer-events:none}
 .yttoc .rtoc-head{padding-top:9px}
 /* 낮은 화면에서도 목차가 보이게: 영상 높이를 줄이고, 상단 바와 겹치는 '현재 위치' 카드는 숨긴다 */
 .yttoc .rtoc-cur{display:none}
-.ytpane:has(#ytToc:not([hidden])) .ytbox{max-height:max(180px,min(52vh,calc(100vh - 440px)))}
+/* 영상 위에 직접 입력폼(#ytForm)이 함께 보이거나 아래 목차(#ytToc)를 펼쳤을 때는 그만큼 자리를 비워 둔다 */
+.ytpane:has(#ytForm:not([hidden])) .ytbox{max-width:calc((100vh - var(--hdr) - 142px) * 16 / 9)}
+.ytpane:has(#ytToc:not([hidden])) .ytbox{max-width:calc((100vh - var(--hdr) - 392px) * 16 / 9)}
+.ytpane:has(#ytToc:not([hidden])):has(#ytForm:not([hidden])) .ytbox{max-width:calc((100vh - var(--hdr) - 442px) * 16 / 9)}
 @media (max-height:760px){.yttoc .rtoc-head{padding-top:4px;padding-bottom:4px}}
 
 @media print{.ytpane,.ytgrip{display:none!important}body.yt-on #stage{margin-right:0}}

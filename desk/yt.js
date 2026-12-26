@@ -163,27 +163,28 @@
       $('ytBox').textContent = mode === 'manual' ? '주소를 붙여넣고 재생을 눌러 주세요' : '과목·치트키를 고르면 그 강의가 열립니다';
       $('ytOpen').hidden = true;
     }
-    /* 영상 칸이 차지한 폭만큼 교재가 좁아졌으니 지금 폭에 맞는 쪽 수(1·2·3)로 맞춘다 */
+    /* 영상 칸이 차지한 폭만큼 교재가 좁아졌으니 지금 폭에 맞는 쪽 수(1·2쪽)로 맞춘다 */
     if (window.ebookSpreadSync) window.ebookSpreadSync(true);
     render();
   }
   $('ytBtn').onclick = toggle;
 
-  /* ── 경계선 끌기: 영상 칸 25~60% ── */
+  /* ── 경계선 끌기: 영상 칸 25~74% (기본 66vw — 1쪽 화면에서 영상 최대 크기, 2026-12-26) ── */
   const grip = $('ytGrip');
-  let pct = 55;
-  function setW(v) { pct = Math.min(60, Math.max(25, v)); document.documentElement.style.setProperty('--ytw', pct + 'vw'); }
+  const YT_DEF = 66, YT_MIN = 25, YT_MAX = 74;
+  let pct = YT_DEF;
+  function setW(v) { pct = Math.min(YT_MAX, Math.max(YT_MIN, v)); document.documentElement.style.setProperty('--ytw', pct + 'vw'); }
   function done() {
     if (!grip.classList.contains('drag')) return;
     grip.classList.remove('drag'); document.body.classList.remove('yt-drag');
     save(WKEY, pct);
     window.dispatchEvent(new Event('resize'));           /* 교재를 새 폭에 맞춰 다시 그린다 */
   }
-  try { setW(parseFloat(localStorage.getItem(WKEY)) || 55); } catch (e) { setW(55); }
+  try { setW(parseFloat(localStorage.getItem(WKEY)) || YT_DEF); } catch (e) { setW(YT_DEF); }
   grip.onpointerdown = e => { e.preventDefault(); grip.setPointerCapture(e.pointerId); grip.classList.add('drag'); document.body.classList.add('yt-drag'); };
   grip.onpointermove = e => { if (grip.classList.contains('drag')) setW((window.innerWidth - e.clientX) / window.innerWidth * 100); };
   grip.onpointerup = grip.onpointercancel = done;
-  grip.ondblclick = () => { grip.classList.add('drag'); setW(55); done(); };
+  grip.ondblclick = () => { grip.classList.add('drag'); setW(YT_DEF); done(); };
 
   $('ytForm').onsubmit = e => { e.preventDefault(); play($('ytUrl').value); };
   $('ytModeBtn').onclick = () => setMode(mode === 'auto' ? 'manual' : 'auto');

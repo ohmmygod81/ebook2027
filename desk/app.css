@@ -1,4 +1,4 @@
-/* 2027 전기기사 필기 치트키 · 전용 PC용 전자책 (1·2·3쪽 펼침)
+/* 2027 전기기사 필기 치트키 · 전용 PC용 전자책 (기본 1쪽 · 2쪽 펼침)
    애플 화이트(배경 #F2F2F7 · 순백 카드) + 다크 모드 */
 
 :root{
@@ -159,7 +159,7 @@ img{max-width:100%}
 .set-drv .drvnote{margin-top:9px;margin-bottom:0}
 .pdfstage{height:100%;display:grid;place-items:center;padding:28px 24px;overflow:auto}
 
-/* ── 이론 보기(1·2·3쪽 펼침) ── */
+/* ── 이론 보기(1·2쪽 펼침 — 기본 1쪽) ── */
 .reader{height:100%;display:grid;grid-template-columns:minmax(0,1fr) var(--tocrail)}
 .reader.no-toc{grid-template-columns:minmax(0,1fr)}
 .pagecol{position:relative;min-width:0;min-height:0;display:flex;flex-direction:column}
@@ -535,7 +535,236 @@ html:fullscreen body,html:-webkit-full-screen body{height:100%}
   .printsheet{display:block !important}
   .printsheet .psrow{display:flex;gap:5mm;justify-content:center;align-items:flex-start;break-inside:avoid}
   .printsheet canvas{display:block;height:190mm;width:auto;max-width:calc((100% - 5mm) / 2);break-inside:avoid}
-  .printsheet.three .psrow{gap:4mm}
-  .printsheet.three canvas{height:136mm;max-width:calc((100% - 8mm) / 3)}
   .printsheet.single canvas{height:262mm;width:auto;max-width:100%}
 }
+
+/* ══════════════════════════════════════════════════════════════════
+   2026-12-26 · 책 속 기출(readq) — PDF 이론과 같은 종이책 펼침
+   - viewRead와 같은 .reader / .pagecol / .sheet / .spread / .leaf 틀 위에
+     문제 1~2개를 종이 면(595×842 비율)에 얹는다.
+   - 싸이클·필터는 책 바깥쪽 위의 슬림 툴바(.bqbar)에만 둔다.
+   - 쪽마다 위에 얇은 머리글, 아래에 쪽 번호(기출 n / N).
+   - 2쪽 펼침도 제본선 음영 없이 PDF 이론 쪽과 같은 평면 종이 면
+     (2026-12-26 사용자 요청: "가운데 제본음영선은 필요없어").
+   ══════════════════════════════════════════════════════════════════ */
+#stage .bqbar{
+  flex:0 0 auto; display:flex; align-items:center; flex-wrap:wrap; gap:5px 10px;
+  padding:5px 16px; border-bottom:1px solid var(--line);
+  background:color-mix(in srgb, var(--paper) 94%, transparent);
+}
+#stage .bqbar .cyclebar{ gap:8px; flex:0 0 auto; }
+#stage .bqbar .cyclebar .cbl{ font-size:12px; }
+#stage .bqbar .seg.cycseg button{ padding:5px 9px; font-size:12px; }
+#stage .bqbar .filters{ flex:1 1 300px; min-width:0; flex-wrap:wrap; overflow:visible; padding:0; gap:5px 5px; }
+#stage .bqbar .fchip{ padding:4px 10px; min-height:30px; font-size:12px; }
+#stage .bqbar .fchip .badge{ font-size:10.5px; margin-left:4px; }
+
+#stage .bqsheet{ padding:10px 20px 12px; }
+#stage .bqspread{ align-items:flex-start; }
+
+/* 2026-12-26 · 『전기치트키』 실물 교재 톤: 그라데이션 없는 순백 종이 면 + 얇은 평면 테두리 */
+#stage .bqleaf{
+  --bq-qtext:15.5px; --bq-ch:14px; --bq-fig:140px;
+  --bq-band:#E9B8B4; --bq-line:#CF7473; --bq-tab:#DC9792; --bq-bar:#ECCCCB;
+  position:relative; flex:0 0 auto; display:flex; flex-direction:column; overflow:hidden;
+  color:var(--ink);
+  background-color:#FFFFFF;
+  background-image:none;
+  border:1px solid #E5E7EB;
+  border-radius:4px;
+  box-shadow:0 1px 2px rgba(16,24,40,.05), 0 4px 14px rgba(16,24,40,.06);
+  container-type:inline-size;   /* 머리글 글씨를 쪽 너비(cqw)에 맞춰 1·2쪽 모두 같은 비율로 */
+}
+:root.dark #stage .bqleaf{
+  background-color:#1E1B1A; background-image:none;
+  border-color:#332C2A; --bq-band:#5B3C3F; --bq-line:#8E5A5D; --bq-tab:#7E4E51; --bq-bar:#3A2A2C;
+  box-shadow:0 3px 20px rgba(0,0,0,.6), 0 1px 3px rgba(0,0,0,.5);
+}
+#stage .bqspread[data-spread="1"] .bqleaf{ --bq-qtext:17.5px; --bq-ch:16px;   --bq-fig:190px; }
+#stage .bqspread[data-spread="2"] .bqleaf{ --bq-qtext:15.5px; --bq-ch:14px;   --bq-fig:140px; }
+
+/* 측정용 쪽(화면 밖) */
+#stage .bqspread .bqprobe{ position:absolute !important; left:-100000px; top:0; visibility:hidden; pointer-events:none; }
+
+/* 제본선(가운데 접힘) 음영 없음 — PDF 이론 쪽처럼 평면 종이 면만 (2026-12-26 사용자 요청)
+   app.js는 2쪽 펼침에서 gutter-l / gutter-r 클래스를 붙이지만, 그 자리에 그려지는 음영은 두지 않는다. */
+#stage .bqleaf.gutter-r:after, #stage .bqleaf.gutter-l:before{ content:none; }
+
+/* 한 쪽의 뼈대: 교재 머리글(Chapter 띠 + PART 바) · 문제 본문 · 꼬리말 */
+#stage .bq-pg{ display:flex; flex-direction:column; height:100%; min-height:0; padding:0; }
+#stage .bq-head{ flex:0 0 auto; }
+
+/* ① Chapter 띠 — 더스티 로즈 밴드 위에 흰 아치 판(Chapter 01 · 제목 · 브랜드) */
+#stage .bq-band{
+  position:relative; height:clamp(34px, 7.4cqw, 42px);
+  background:var(--bq-band);
+}
+#stage .bq-arch{
+  position:absolute; left:11%; right:7.5%; top:clamp(4px, .95cqw, 6px); bottom:0;
+  display:flex; align-items:center; gap:clamp(5px, 1.4cqw, 8px); min-width:0;
+  padding:0 clamp(6px, 1.6cqw, 9px) 0 clamp(6px, 1.5cqw, 9px);
+  background-color:#FFFFFF; border:1.5px solid var(--bq-line); border-bottom:0;
+  border-radius:clamp(8px, 2.4cqw, 13px) clamp(8px, 2.4cqw, 13px) 0 0;
+}
+#stage .bq-arch:before{   /* 아치 왼쪽 아래 로즈 점 — 실물 교재 장식 */
+  content:""; position:absolute; left:-4px; bottom:-3px; width:7px; height:7px; border-radius:50%;
+  background:var(--bq-line);
+}
+#stage .bq-ch{
+  flex:0 0 auto; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  line-height:1; padding-right:clamp(5px, 1.4cqw, 8px);
+  border-right:1px solid rgba(207,116,115,.55);
+}
+#stage .bq-ch-l{ font-size:clamp(5.2px, 1.18cqw, 6.6px); font-weight:800; letter-spacing:-.02em; color:#1D1D1F; }
+#stage .bq-ch-n{
+  font-size:clamp(13px, 3.0cqw, 16.5px); font-weight:900; letter-spacing:-.03em; color:#1D1D1F;
+  line-height:1.04; font-variant-numeric:tabular-nums;
+}
+#stage .bq-ch-t{
+  flex:0 1 auto; min-width:0; font-size:clamp(12.5px, 2.75cqw, 15.5px); font-weight:900;
+  letter-spacing:-.035em; color:#1D1D1F; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+#stage .bq-brand{
+  flex:0 0 auto; margin-left:auto; padding-left:6px;
+  font-size:clamp(5.8px, 1.3cqw, 7.4px); font-weight:700; letter-spacing:-.01em; color:#2B2B2B;
+  white-space:nowrap;
+}
+:root.dark #stage .bq-arch{ background-color:#1E1B1A; }
+:root.dark #stage .bq-ch{ border-right-color:rgba(200,120,120,.45); }
+:root.dark #stage .bq-ch-l, :root.dark #stage .bq-ch-n, :root.dark #stage .bq-ch-t{ color:#F1EBE7; }
+:root.dark #stage .bq-brand{ color:#E2D6D3; }
+
+/* ② PART 바 — 흰 테두리 ‘기출’ 칩(CheatKey 라벨 느낌) + 연한 로즈 띠 + 작은 회독 범례 */
+#stage .bq-partrow{ display:flex; align-items:center; margin:5px 20px 0 16px; min-width:0; }
+#stage .bq-tag{
+  flex:0 0 auto; display:inline-flex; align-items:center; height:15px; padding:0 5px;
+  font-size:clamp(7.5px, 1.55cqw, 8.5px); font-weight:900; letter-spacing:.02em; line-height:1;
+  color:#9E3A42; background-color:#FFFFFF; border:1.2px solid #B8707A; border-radius:4px;
+  position:relative; z-index:1; transform:translateY(-2px); margin-right:-3px;
+}
+#stage .bq-partbar{
+  flex:1 1 auto; min-width:0; display:flex; align-items:center; justify-content:space-between; gap:6px;
+  height:clamp(18px, 4.1cqw, 22px); padding:0 7px; background:var(--bq-bar); border-radius:2px;
+}
+#stage .bq-run-l{
+  min-width:0; font-size:clamp(9.5px, 2.0cqw, 11px); font-weight:800; letter-spacing:-.02em; color:#1D1D1F;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+#stage .bq-run-r{
+  flex:0 0 auto; font-size:clamp(7px, 1.5cqw, 8.5px); font-weight:800; color:#6B4B4D; white-space:nowrap;
+}
+#stage .bq-run-r em{ font-style:normal; font-weight:800; margin-right:1px; }
+#stage .bq-run-r b{ font-weight:900; }
+#stage .bq-run-r .m-ok{ color:var(--ok); }
+#stage .bq-run-r .m-mb{ color:#B45309; }
+#stage .bq-run-r .m-no{ color:var(--no); }
+:root.dark #stage .bq-tag{ background-color:#1E1B1A; color:#F0A9A2; border-color:#8E5A5D; }
+:root.dark #stage .bq-run-l{ color:#F1EBE7; }
+:root.dark #stage .bq-run-r{ color:#D6B6B7; }
+:root.dark #stage .bq-run-r .m-mb{ color:#F2C078; }
+
+#stage .bq-body{
+  flex:1 1 auto; min-height:0; display:flex; flex-direction:column; padding:2px 20px 0 16px;
+  overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; scrollbar-width:thin;
+}
+#stage .bq-body::-webkit-scrollbar{ width:6px; }
+#stage .bq-body::-webkit-scrollbar-thumb{ background:rgba(60,40,35,.2); border-radius:3px; }
+:root.dark #stage .bq-body::-webkit-scrollbar-thumb{ background:rgba(255,255,255,.16); }
+#stage .bq-empty{ margin:auto 0; }
+
+/* 꼬리말 — 실물 교재처럼 오른쪽 정렬 쪽번호 (과목 • 기출 n / N) */
+#stage .bq-foot{
+  flex:0 0 auto; display:flex; align-items:center; justify-content:flex-end; gap:5px;
+  padding:2px 17px 5px 16px; border:0;
+  font-size:clamp(8.5px, 1.75cqw, 10px); font-weight:700; color:#9AA0A8; letter-spacing:-.01em;
+  font-variant-numeric:tabular-nums; white-space:nowrap;
+}
+#stage .bq-foot .bq-dot{ color:#DC9792; font-size:1.15em; line-height:1; }
+#stage .bq-foot .bq-foot-n{ font-weight:800; color:#6F7580; }
+:root.dark #stage .bq-foot{ color:#8E8582; }
+:root.dark #stage .bq-foot .bq-foot-n{ color:#C9C0BC; }
+
+/* 우측 옆면 세로 과목 색인 탭 (회/로/이/론) — 펼침의 맨 오른쪽 쪽에만 */
+#stage .bq-tab{
+  position:absolute; right:0; top:clamp(60px, 12.6cqw, 70px); width:15px; height:clamp(56px, 15cqw, 76px);
+  display:flex; align-items:center; justify-content:center;
+  writing-mode:vertical-rl; text-orientation:upright;
+  background:var(--bq-tab); color:#FFFFFF; font-size:clamp(7.5px, 1.55cqw, 8.5px); font-weight:800;
+  letter-spacing:.16em; line-height:1; border-radius:2px 0 0 2px; z-index:2;
+}
+
+/* 한 쪽 안의 문제 카드 — 종이 위라 테두리·상자 없이 문항 번호와 가름선만 */
+#stage .bqspread .bqcard{
+  flex:0 0 auto; margin:0; padding:7px 0 0; border:0; border-top:1px solid transparent;
+  border-radius:0; background:transparent; box-shadow:none;
+}
+#stage .bqspread .bq-body > .bqcard + .bqcard{ border-top-color:#E6E8EC; }
+:root.dark #stage .bqspread .bq-body > .bqcard + .bqcard{ border-top-color:#3A3330; }
+:root.dark #stage .bqspread .bqcard .qno{ background-color:#1E1B1A; border-color:#8E5A5D; color:#F0A9A2; }
+:root.dark #stage .bqspread .bqcard .qno em{ color:#F2B8B2; }
+#stage .bqspread .bqcard.answered{ border-color:#E6E8EC; }
+
+#stage .bqspread .bqcard .qhead{ display:flex; align-items:center; gap:7px; }
+/* 문항 번호 — 실물 교재 소제목처럼 로즈 버건디 둥근 테두리 칩 */
+#stage .bqspread .bqcard .qno{
+  flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center;
+  min-width:26px; height:20px; padding:0 4px 0 5px;
+  font-size:clamp(10.5px, 2.2cqw, 12.5px); line-height:1; font-weight:900; letter-spacing:0;
+  color:#9E3A42; background-color:#FFFFFF; border:1.3px solid #B46A73; border-radius:5px;
+  font-variant-numeric:tabular-nums;
+}
+#stage .bqspread .bqcard .qno em{ font-style:normal; color:#B84D55; }
+#stage .bqspread .bqcard .qhead .mid{ flex:1 1 auto; min-width:0; padding-top:0; border-top:0; margin-top:0; }
+#stage .bqspread .bqcard .qhead .src{ font-size:10.5px; line-height:1.25; text-align:left; font-weight:800; color:#9E3A42; letter-spacing:-.01em; }
+:root.dark #stage .bqspread .bqcard .qhead .src{ color:#F0A9A2; }
+/* 회독 — '회독' 글지 왼쪽에 두고 5침을 오른쪽에 한 줄로(21px) → 머리글 높이 절약 */
+#stage .bqspread .bqcard .hd-check{ flex:0 0 auto; display:grid; grid-template-columns:auto auto; align-items:center; column-gap:5px; row-gap:1px; }
+#stage .bqspread .bqcard .hd-check .lab{ grid-column:1; grid-row:1 / span 2; font-size:8.5px; line-height:1; margin:0; white-space:nowrap; }
+#stage .bqspread .bqcard .cyc{ grid-column:2; grid-row:1; gap:3px; }
+#stage .bqspread .bqcard .cyc button{ width:21px; height:21px; font-size:12px; border-radius:6px; }
+#stage .bqspread .bqcard .cyc-labels{ grid-column:2; grid-row:2; gap:3px; margin-top:0; }
+#stage .bqspread .bqcard .cyc-labels span{ width:21px; font-size:7px; line-height:1; }
+
+#stage .bqspread .bqcard .qtext{
+  margin:3px 0 0; font-size:calc(var(--bq-qtext) * var(--qfs,1) * var(--bqks,1)); line-height:1.44;
+  font-weight:500; letter-spacing:-.01em;
+}
+#stage .bqspread .bqcard figure{ margin:3px 0 0; }
+#stage .bqspread .bqcard figure svg{ width:100%; height:auto; max-width:100%; max-height:var(--bqfig, var(--bq-fig)); display:block; margin:0 auto; }
+#stage .bqspread .bqcard figure img{ width:auto; height:auto; max-width:100%; max-height:var(--bqfig, var(--bq-fig)); display:block; margin:0 auto; }
+#stage .bqspread .bqcard figcaption{ font-size:10px; margin-top:2px; }
+#stage .bqspread .bqcard .chs{ grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 6px; margin-top:4px; }
+#stage .bqspread .bqcard .chs.chs4{ grid-template-columns:repeat(4,minmax(0,1fr)); }
+#stage .bqspread .bqcard .chs li{
+  min-height:calc(28px * var(--bqks,1)); padding:calc(3px * var(--bqks,1)) calc(7px * var(--bqks,1)); border-radius:6px; gap:5px;
+  font-size:calc(var(--bq-ch) * var(--qfs,1) * var(--bqks,1)); line-height:1.34;
+}
+#stage .bqspread .bqcard .chs li .no{ width:17px; height:17px; font-size:10px; }
+#stage .bqspread .bqcard .chs .frac{ font-size:.82em; line-height:1.15; margin:0 1px; }
+#stage .bqspread .bqcard .chs .tx{ flex:1 1 auto; min-width:0; }
+#stage .bqspread .bqcard .actrow{ gap:4px; margin-top:4px; }
+#stage .bqspread .bqcard .actrow .hbtn,
+#stage .bqspread .bqcard .solbtn,
+#stage .bqspread .bqcard .vbtn{ min-height:27px; padding:3px 9px; font-size:11.5px; border-radius:7px; }
+#stage .bqspread .bqcard .actrow .hbtn{ margin-left:0; }
+#stage .bqspread .bqcard .star{ font-size:15px; padding:2px 4px; }
+#stage .bqspread .bqcard .verdict{ font-size:11px; }
+#stage .bqspread .bqcard .approach{ font-size:calc(13.5px * var(--qfs,1) * var(--bqks,1)); line-height:1.6; }
+#stage .bqspread .bqcard .sol{ font-size:calc(14px * var(--qfs,1) * var(--bqks,1)); line-height:1.62; padding:11px 12px; }
+#stage .bqspread .bqcard .ansbar .an{ font-size:15px; }
+#stage .bqspread .bqcard .ansbar .av{ font-size:14px; }
+#stage .bqspread .bqcard .step h4{ font-size:calc(13.5px * var(--bqks,1)); }
+#stage .bqspread .bqcard .step p{ font-size:calc(14px * var(--qfs,1) * var(--bqks,1)); }
+#stage .bqspread .bqcard .step{ overflow-x:auto; scrollbar-width:none; }
+#stage .bqspread .bqcard .step::-webkit-scrollbar{ display:none; }
+#stage .bqspread .bqcard .step table{ border-collapse:collapse; width:auto; max-width:100%; font-size:.94em; margin:4px 0; }
+#stage .bqspread .bqcard .step th,
+#stage .bqspread .bqcard .step td{ border:1px solid var(--line); padding:3px 6px; text-align:center; }
+#stage .bqspread .bqcard .eq{ font-size:calc(14px * var(--qfs,1) * var(--bqks,1)); }
+#stage .bqspread .bqcard .point{ font-size:calc(13.5px * var(--bqks,1)); }
+#stage .bqspread .bqcard .sol .vlink{ font-size:12.5px; min-height:34px; padding:7px 10px; }
+#stage .bqspread .bqcard .qtext, #stage .bqspread .bqcard .sol{ overflow-x:auto; scrollbar-width:none; }
+#stage .bqspread .bqcard .qtext::-webkit-scrollbar, #stage .bqspread .bqcard .sol::-webkit-scrollbar{ display:none; }
+
+/* 기출 화면 상단 바: 쪽 보기(1·2쪽)만 — 쪽 크기 조절·인쇄는 이론 전용 */
+.readtools.qmode .pzgrp, .readtools.qmode .printbtn{ display:none !important; }

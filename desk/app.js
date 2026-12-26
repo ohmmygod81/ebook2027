@@ -1,7 +1,7 @@
-/* 2027 전기기사 필기 치트키 · 전용 PC용 2쪽 펼침 전자책
+/* 2027 전기기사 필기 치트키 · 전용 PC용 전자책 (기본 1쪽 · 2쪽 펼침 전환)
    - 첫 화면 잠금 없음: 바로 서재가 열린다.
    - 유료 PDF는 공개 저장소에 올리지 않고, 이 PC 브라우저(IndexedDB 'ebook_pdf')에 한 번만 등록해 둔다.
-   - 이론: 가로 2쪽 펼침(1쪽 보기 전환) · 인쇄 · 기출 743문제 회독 · 오답노트 · Firebase 동기화 */
+   - 이론: 기본 1쪽 보기(2쪽 펼침 전환) · 인쇄 · 기출 743문제 회독 · 오답노트 · Firebase 동기화 */
 'use strict';
 
 const V = '20261213s';
@@ -33,11 +33,12 @@ const S = {
   page: 1,              // 이론 왼쪽 페이지
   part: null,           // 기출 PART 키 "subj#no"
   qRet: 1,              // readq에서 '이전'을 누르면 돌아갈 이론 쪽
+  qpage: 1,             // readq(책 속 기출) 펼침의 첫 기출 쪽 번호 (1부터)
   theme: 'paper',
   fontScale: 1,
   cycle: 1,
   filters: {},
-  spread: 2,            // 1 | 2 | 3 (한 화면에 펼칠 쪽 수)
+  spread: 1,            // 1 | 2 (한 화면에 펼칠 쪽 수 — 기본 1쪽)
   zoom: 1,              // 1 = 화면맞춤
   lastQid: ''           // 마지막으로 보던·누른 문제 (이어보기)
 };
@@ -75,7 +76,7 @@ const TOC_SUBJ = DATA.subjects.map(s => {
 let tocPick = null;       /* 직접 고른 과목(단일 아코디언). null이면 지금 보는 과목을 따라간다 */
 let tocPanelOpen = true;  /* 오른쪽 목차 접기(×) */
 let tocHereId = '';       /* 직전에 가운데로 맞춘 치트키 */
-let ytTocOpen = true;     /* 유튜브 칸 아래 목차 접기(×) — 유튜브를 꺼도 이 선택은 따로 기억한다 */
+let ytTocOpen = false;    /* 유튜브 칸 아래 목차 — 기본 접힘(영상을 최대 크기로) · 위 목차 버튼으로 열기 */
 
 /* 통합판: 지금 기기 모드(phone|tablet|pc) — device-mode.js가 <html data-device>에 적어 둔다 */
 function deviceMode() { return document.documentElement.dataset.device || 'pc'; }
@@ -90,30 +91,30 @@ function tocPanelFits() {
   return window.innerWidth > 1240;
 }
 
-/* ─────────────────── 폭에 맞춰 자동 1쪽 / 2쪽 / 3쪽 ───────────────────
-   유튜브 영상 칸을 넓히거나 창을 줄이면 교재 폭(#stage)이 좁아져 2·3쪽은 글씨가 너무 작아진다.
+/* ─────────────────── 폭에 맞춰 자동 1쪽 / 2쪽 ───────────────────
+   유튜브 영상 칸을 넓히거나 창을 줄이면 교재 폭(#stage)이 좁아져 2쪽은 글씨가 너무 작아진다.
    - 2쪽 보기: #stage 760px 미만이면 1쪽으로 내린다.
-   - 3쪽 보기: 1120px 미만이면 2쪽, 760px 미만이면 1쪽으로 한 단계씩 내린다.
+     (오른쪽 목차 패널 폭 292px은 stageWidth()에서 먼저 빼고 잰다)
    사용자가 직접 고른 쪽 수(prefSpread)는 그대로 기억해 두었다가, 폭이 다시 넓어지면 되살린다.
-   (사용자가 '1쪽'을 직접 고르면 그 선택을 그대로 존중한다.) */
-const SP_MIN2 = 760, SP_MIN3 = 1120;
-let prefSpread = 2;       /* 사용자가 고른 쪽 수 1 | 2 | 3 */
+   기본은 1쪽 — 3쪽 보기는 2026-12-26 사용자 요청으로 없앴다. */
+const SP_MIN2 = 760;
+let prefSpread = 1;       /* 사용자가 고른 쪽 수 1 | 2 (기본 1쪽) */
+let spreadPicked = false; /* 이번에 1·2쪽을 직접 골랐는지 — 예전 기본값(2)은 1쪽으로 복원한다 */
 function stageWidth() {
   const st = document.getElementById('stage');
   let w = (st && st.clientWidth) ? Math.round(st.clientWidth)
     : Math.round(document.documentElement.clientWidth || window.innerWidth || 0);
-  /* 태블릿: 지금 그리려는 화면에 오른쪽 목차 패널이 함께 들어가면 그만큼을 빼고 쪽 수를 정한다 */
-  if (deviceMode() === 'tablet' && tocPanelOpen && !window.ytOn && tocPanelFits()) w = Math.max(200, w - 292);
+  /* 오른쪽 목차 패널이 함께 들어가면 그만큼을 빼고 쪽 수를 정한다 — 태블릿·PC 모두. */
+  if (tocPanelOpen && !window.ytOn && tocPanelFits()) w = Math.max(200, w - 292);
   return w;
 }
 function spreadLimits() {
-  /* 태블릿: 2쪽 펼침은 교재 폭 900px 이상, 3쪽은 1500px 이상일 때만 (쪽이 작아지지 않게) */
-  return deviceMode() === 'tablet' ? { two: 900, three: 1500 } : { two: SP_MIN2, three: SP_MIN3 };
+  /* 태블릿: 2쪽 펼침은 교재 폭 900px 이상일 때만 (쪽이 작아지지 않게) */
+  return deviceMode() === 'tablet' ? { two: 900 } : { two: SP_MIN2 };
 }
 function spreadFor(pref, w) {
   const L = spreadLimits();
   if (pref <= 1) return 1;
-  if (pref === 3) return w >= L.three ? 3 : (w >= L.two ? 2 : 1);
   return w >= L.two ? 2 : 1;
 }
 function paintSpreadSeg() {
@@ -186,14 +187,23 @@ function curPartCard() {
     <div class="rc-k">${escapeHtml(SUBJ_NAME[info.subj])} · Ch ${pad2(info.ch)}</div>
     <div class="rc-t">${escapeHtml(info.partTitle)}</div>
     <div class="rc-m">PART ${pad2(info.part)} · CheatKey ${kn}개${n ? '' : ' · 기출 없음'}</div>
-    ${n ? `<button class="rc-go" data-quiz="${info.subj}#${info.part}">이 PART 기출 ${n}문제 →</button>` : ''}
+    ${S.view === 'readq' && part
+      ? `<button class="rc-go" data-page="${S.qRet || part.end}">← 이론 ${part.end}쪽으로</button>`
+      : (n ? `<button class="rc-go" data-quiz="${info.subj}#${info.part}">이 PART 기출 ${n}문제 →</button>` : '')}
   </div>`;
+}
+/* 목차가 '지금 보고 있는 쪽'으로 삼을 이론 쪽 번호 — 책 속 기출(readq)은 그 PART의 이론 마지막 쪽 */
+function tocHerePage() {
+  if (S.view === 'read') return S.page;
+  if (S.view === 'readq' && S.part && PART[S.part]) return PART[S.part].end;
+  return null;
 }
 
 function viewRtoc() {
-  const cur = tocActive(S.view === 'read' ? S.page : null);
+  const herePage = tocHerePage();
+  const cur = tocActive(herePage);
   /* 표지·간지처럼 과목이 없는 쪽이면 가장 가까운 과목(보통 첫 과목)을 펼쳐 둔다 */
-  const curSubj = cur ? cur.subj : (S.view === 'read' ? tocSubjOfPage(S.page) : null);
+  const curSubj = cur ? cur.subj : (herePage != null ? tocSubjOfPage(herePage) : null);
   const hereSubj = cur && cur.key ? cur.subj : null;
   const hereNo = cur && cur.key ? cur.key.no : null;
   /* 하나만 펼치는 아코디언: 책에서 다른 과목으로 넘어가면 그 과목을 다시 따라간다 */
@@ -400,13 +410,14 @@ function posSnapshot() {
   if (S.view === 'cbt' || S.view === 'ex') {
     const x = window.CBT ? CBT.snapshot() : null;
     if (!x) return null;
-    return { view: S.view, page: S.page, unitId: '', ex: x.ex, qid: S.lastQid || '', cyc: S.cycle, spreadMode: prefSpread, updatedAt: Date.now() };
+    return { view: S.view, page: S.page, unitId: '', ex: x.ex, qid: S.lastQid || '', cyc: S.cycle, spreadMode: prefSpread, spreadPicked, updatedAt: Date.now() };
   }
-  const o = { view: S.view === 'readq' ? 'quiz' : S.view, page: S.page, unitId: '', qid: S.lastQid || '', cyc: S.cycle, spreadMode: prefSpread, updatedAt: Date.now() };
+  const o = { view: S.view === 'readq' ? 'quiz' : S.view, page: S.page, unitId: '', qid: S.lastQid || '', cyc: S.cycle, spreadMode: prefSpread, spreadPicked, updatedAt: Date.now() };
   if (S.view === 'quiz' || S.view === 'readq') { o.unitId = S.part || ''; const p = PART[S.part]; if (p) o.page = S.view === 'readq' ? p.end : p.start; }
+  if (S.view === 'readq') o.qp = S.qpage;   /* 책 속 기출의 펼침 쪽 번호(다른 기기는 모르면 무시) */
   return o;
 }
-const posSignature = o => [o.view, o.page, o.unitId, o.qid, o.cyc, o.ex || ''].join('|');
+const posSignature = o => [o.view, o.page, o.unitId, o.qid, o.cyc, o.ex || '', o.qp == null ? '' : 'qp' + o.qp, o.spreadMode, o.spreadPicked ? 'p' : ''].join('|');
 
 function schedulePosSave(delay) {
   if (S.view === 'set') return;
@@ -460,11 +471,17 @@ function markQuizPos(qid) {
 let quizScrollTimer = null;
 function trackQuizPos() {
   if (S.view !== 'quiz' && S.view !== 'readq' && S.view !== 'wrong' && S.view !== 'ex') return;
+  if (S.view === 'readq') {
+    /* 책 속 기출: 지금 펼침에서 처음 보이는 문제를 위치로 */
+    const c = document.querySelector('#spread .bqleaf:not([hidden]) .qcard');
+    const qid = c && c.dataset.qid;
+    if (qid && qid !== S.lastQid) { S.lastQid = qid; schedulePosSave(900); }
+    return;
+  }
   const cards = $$('.qcard');
   if (!cards.length) return;
-  const box = S.view === 'readq' ? $('#qinline') : null;
   const bar = $('#bar');
-  const off = box ? box.getBoundingClientRect().top + 8 : (bar ? bar.getBoundingClientRect().height : 0) + 8;
+  const off = (bar ? bar.getBoundingClientRect().height : 0) + 8;
   let pick = cards[0];
   for (const c of cards) { if (c.getBoundingClientRect().top - off <= 2) pick = c; else break; }
   const qid = pick.dataset.qid;
@@ -477,12 +494,15 @@ async function resumePosition() {
   if (!o || navTick !== tick || S.view !== 'lib') return;
   const cyc = parseInt(o.cyc, 10);
   if (cyc >= 1 && cyc <= 5) S.cycle = cyc;
+  const sp = parseInt(o.spreadMode, 10);
+  /* 기본은 1쪽(2026-12-26). 없앤 예전 저장값 3(3쪽 보기)과 예전 기본값 2는 1쪽으로 —
+     이 개편 뒤에 직접 고른 2쪽(spreadPicked)만 복원한다. 폭에 안 맞으면 render가 다시 내린다. */
+  if (o.spreadPicked === true && sp === 2) { prefSpread = 2; S.spread = 2; spreadPicked = true; }
+  else { prefSpread = 1; S.spread = 1; }
   posMuteUntil = Date.now() + 2000;
   if (o.view === 'read') {
     if (!BOOK.doc) { posSig = posSignature(posSnapshot()); return; }   /* PDF 등록 전이면 서재에 머문다 */
     const p = clamp(parseInt(o.page, 10) || 1, 1, BOOK.pages);
-    const sp = parseInt(o.spreadMode, 10);
-    if (sp >= 1 && sp <= 3) { prefSpread = sp; S.spread = sp; }   /* 고른 쪽 수를 복원하고, 폭에 안 맞으면 render가 다시 내린다 */
     S.page = p; S.view = 'read';
     posHoldUntil = Date.now() + 3000;
     render();
@@ -494,13 +514,16 @@ async function resumePosition() {
     const key = String(o.unitId || '');
     const p = PART[key];
     if (!p) return;
-    S.part = key; S.view = 'quiz'; S.lastQid = o.qid || '';
-    posHoldUntil = Date.now() + 3000;
-    render();
     const sk = key.split('#')[0];
+    posHoldUntil = Date.now() + 3000;
+    S.lastQid = o.qid || '';
+    if (p.questions.length) {
+      /* 2026-12-26: 기출 자리도 책 속 기출(펼침)로 이어 본다 — o.qp가 있으면 그 펼침부터 */
+      openReadQuiz(sk, p.no, null, parseInt(o.qp, 10) || 1);
+    } else {
+      S.part = key; S.view = 'quiz'; render();
+    }
     posSig = posSignature(posSnapshot());
-    /* 카드가 늦게 자리 잡는 경우를 위해 한 번 더 맞춘다 */
-    if (o.qid) { setTimeout(() => scrollToQid(o.qid), 60); setTimeout(() => scrollToQid(o.qid), 400); setTimeout(() => scrollToQid(o.qid), 900); }
     toast(`${SUBJ_NAME[sk] || ''} PART ${pad2(p.no)} 기출부터 이어서 봅니다`);
     return;
   }
@@ -749,7 +772,7 @@ async function paintSpread() {
   if (!box || !leaves.length || !BOOK.doc) return;
   const pages = visiblePages();
   const gap = 14;
-  const cols = clamp(S.spread, 1, 3);
+  const cols = clamp(S.spread, 1, 2);
   const wMax = Math.max(80, (box.w - gap * (cols - 1)) / cols);
   const fit = Math.min(wMax / BOOK.w, box.h / BOOK.h);
   const scale = fit * S.zoom;
@@ -811,20 +834,14 @@ function openPage(n) {
   schedulePosSave();
 }
 function goPages(delta) {
-  if (S.view === 'readq') {
-    /* 책 속 기출: 다음 → part.end+1(다음 PART 이론), 이전 → 방금 보던 이론 펼침 */
-    const p = PART[S.part];
-    if (!p) return;
-    openPage(delta > 0 ? p.end + 1 : (S.qRet || p.end));
-    return;
-  }
+  if (S.view === 'readq') { bqGo(delta); return; }
   if (S.view !== 'read') return;
   if (delta > 0) {
     /* PART 이론의 마지막 장에서 다음을 누르면 그 PART 기출이 책 안에 열린다 */
     const hit = partEndAtView();
     if (hit && openReadQuiz(hit.info.subj, hit.info.part, S.page)) return;
   }
-  const step = clamp(S.spread, 1, 3);
+  const step = clamp(S.spread, 1, 2);
   const next = clamp(S.page + delta * step, 1, BOOK.pages);
   if (next === S.page) return;
   navTick++;
@@ -833,9 +850,13 @@ function goPages(delta) {
   schedulePosSave();
 }
 function openQuiz(sk, pn) {
+  /* 2026-12-26: '이 PART 기출' 입구도 모두 책 속 기출(펼침)로 연다 */
+  const key = `${sk}#${pn}`;
+  const p = PART[key];
+  if (p && p.questions.length) { openReadQuiz(sk, pn, null, 1); return; }
   navTick++;
   closeDrawer();
-  S.part = `${sk}#${pn}`;
+  S.part = key;
   S.lastQid = '';
   S.view = 'quiz';
   render();
@@ -850,7 +871,7 @@ function render() {
   document.documentElement.classList.toggle('dark', S.theme === 'dark');
   notifyShellTheme();
   document.documentElement.style.setProperty('--qfs', S.fontScale);
-  syncSpread(false);            /* 폭이 좁으면 그리기 전에 1쪽(3쪽→2쪽)으로 내린다 */
+  syncSpread(false);            /* 폭이 좁으면 그리기 전에 1쪽으로 내린다 */
   const stage = $('#stage');
   stage.className = 'view-' + S.view;
   if (S.view === 'lib') stage.innerHTML = viewLib();
@@ -872,10 +893,10 @@ function render() {
 function afterRender() {
   const bar = $('#barTitle'), bp = $('#barPg');
   const hb = $('#homeBtn'); if (hb) hb.classList.toggle('on', S.view === 'lib');
-  const tb2 = $('#tocBtn'); if (tb2) tb2.classList.toggle('on', S.view === 'read' && (window.ytOn ? ytTocOpen : tocPanelOpen));
+  const tb2 = $('#tocBtn'); if (tb2) tb2.classList.toggle('on', (S.view === 'read' || S.view === 'readq') && (window.ytOn ? ytTocOpen : tocPanelOpen));
   const sb = $('#setBtnTop'); if (sb) sb.classList.toggle('on', S.view === 'set');
   const wb = $('#wrongBtn'); if (wb) wb.classList.toggle('on', S.view === 'wrong');
-  const rt = $('#readTools'); if (rt) rt.hidden = S.view !== 'read';
+  const rt = $('#readTools'); if (rt) { rt.hidden = S.view !== 'read' && S.view !== 'readq'; rt.classList.toggle('qmode', S.view === 'readq'); }
   if (S.view === 'read') {
     const info = visiblePages().map(n => PART_OF_PAGE[n]).find(Boolean) || null;
     bar.textContent = info ? SUBJ_NAME[info.subj] : '치트키 27';
@@ -899,19 +920,17 @@ function afterRender() {
     const pf = $('#pzFit'); if (pf) pf.disabled = Math.abs(S.zoom - 1) < 0.001;
     const sp = $('#sidePrev'), sn = $('#sideNext');
     if (sp) sp.disabled = S.page <= 1;
-    if (sn) sn.disabled = S.page + clamp(S.spread, 1, 3) - 1 >= BOOK.pages;
+    if (sn) sn.disabled = S.page + clamp(S.spread, 1, 2) - 1 >= BOOK.pages;
     paintSpread();
   } else if (S.view === 'readq') {
     const p = S.part ? PART[S.part] : null;
     const sk = S.part ? S.part.split('#')[0] : '';
     bar.textContent = p ? `${SUBJ_NAME[sk] || ''} PART ${pad2(p.no)} 기출` : '기출';
-    if (bp) bp.hidden = true;
-    const sp = $('#sidePrev'), sn = $('#sideNext');
-    if (sp) sp.disabled = false;
-    if (sn) sn.disabled = !p || p.end + 1 > BOOK.pages;
-    const qi = $('#qinline');
-    if (qi) qi.onscroll = () => { clearTimeout(quizScrollTimer); quizScrollTimer = setTimeout(trackQuizPos, 220); };
-    renderQuizList();
+    if (bp) bp.hidden = false;
+    /* 기출 화면의 상단 바: 1·2쪽 전환만 두고(배율·인쇄는 CSS로 숨김) '이 PART 기출' 칩은 숨긴다 */
+    const bq = $('#barQuiz'); if (bq) { bq.hidden = true; bq.dataset.quiz = ''; }
+    paintSpreadSeg();
+    paintBookQuiz();
   } else if (S.view === 'quiz') {
     const p = S.part ? PART[S.part] : null;
     const sk = S.part ? S.part.split('#')[0] : '';
@@ -926,7 +945,7 @@ function afterRender() {
   syncYtToc();                       /* 유튜브 칸이 열려 있으면 영상 밑에 목차를 그린다 */
   if (window.ebookYtSync) window.ebookYtSync(false);   /* 과목·챕터에 맞는 강의로 자동 연동 */
   bindCommon();
-  if (S.view === 'read') requestAnimationFrame(scrollTocHere);
+  if (S.view === 'read' || S.view === 'readq') requestAnimationFrame(scrollTocHere);
   if (window.CBT) CBT.after();          /* 과년도 회차 풀이는 그릴 때 목록을 채운다 */
 }
 
@@ -948,7 +967,7 @@ function viewLib() {
   }).join('');
   return `<div class="lib">
     <div class="lib-hero">
-      <div class="lib-kick">2027 개정판 · 전기기사 필기 · ${deviceMode() === 'tablet' ? '태블릿' : 'PC'} 1·2·3쪽 보기</div>
+      <div class="lib-kick">2027 개정판 · 전기기사 필기 · ${deviceMode() === 'tablet' ? '태블릿' : 'PC'} 1·2쪽 보기</div>
       <h2 class="lib-title">치트키 전자책 + 회독 기출</h2>
       <p class="lib-sub">이론 ${BOOK.pages}쪽 · CheatKey ${STAT.keys}개 · 치트키 기출 ${o.total}문제</p>
       <div class="lib-stats">
@@ -980,7 +999,6 @@ function viewRead() {
         <div class="spread" id="spread">
           <div class="leaf" data-slot="0"><canvas aria-label="${pages[0]}쪽"></canvas></div>
           <div class="leaf" data-slot="1" ${S.spread < 2 ? 'hidden' : ''}><canvas aria-label="${pages[1] || ''}쪽"></canvas></div>
-          <div class="leaf" data-slot="2" ${S.spread < 3 ? 'hidden' : ''}><canvas aria-label="${pages[2] || ''}쪽"></canvas></div>
         </div>
       </div>
       <button class="sidenav prev" id="sidePrev" aria-label="이전 쪽">‹</button>
@@ -990,20 +1008,263 @@ function viewRead() {
   </div>`;
 }
 
+/* 보이지 않는 측정용 쪽으로 한 쪽 본문 높이와 문제별 높이를 잰다(그림이 크면 그림 높이를 줄여 맞춤) */
+const BQ_GAP = 14;             /* 쪽과 쪽 사이 간격 — 이론 펼침(.spread gap)과 같게 */
+const BQ_PAD = 2;              /* 쪽 아래 여유(px) */
+const BQ_MAX_PER_PAGE = 4;     /* 한 쪽 최대 4문제 (짧은 문제는 4, 보통 3, 그림 큰 문제는 1~2) */
+let bqTotal = 0;               /* 지금 필터의 기출 쪽 수 */
+/* 인라인 그림(data URI) 문제는 그림 디코딩이 끝나야 높이를 정확히 잴 수 있다 →
+   미리 읽어 두고 다 되면 다시 그린다(그 전에는 잠정 배치). */
+const bqImgReady = new Set();
+const bqImgPending = new Set();
+let bqImgTimer = null;
+function bqPreloadImgs(qs) {
+  qs.forEach(q => {
+    const f = q.fig || '';
+    if (!/<img/i.test(f) || bqImgReady.has(q.id) || bqImgPending.has(q.id)) return;
+    const m = f.match(/<img[^>]*\ssrc="([^"]+)"/i);
+    if (!m) { bqImgReady.add(q.id); return; }
+    bqImgPending.add(q.id);
+    const im = new Image();
+    im.onload = im.onerror = () => {
+      bqImgPending.delete(q.id); bqImgReady.add(q.id);
+      clearTimeout(bqImgTimer);
+      bqImgTimer = setTimeout(() => { if (S.view === 'readq') paintBookQuiz(); }, 20);
+    };
+    im.src = m[1];
+  });
+}
+window.ebookBqState = () => ({ pending: bqImgPending.size, ready: bqImgReady.size });
+
+function bqFiltered(p) {
+  const f = S.filters[S.part] || 'all';
+  return p.questions.filter(q => matchFilter(q, f));
+}
+function bqFit() {
+  const box = sheetAvail();
+  if (!box) return null;
+  const cols = clamp(S.spread, 1, 2);
+  const wMax = Math.max(120, (box.w - BQ_GAP * (cols - 1)) / cols);
+  const fit = Math.min(wMax / 595, box.h / 842);   /* 이론 PDF 쪽(595×842)과 같은 비율·같은 맞춤 계산 */
+  return { cols, w: Math.round(595 * fit), h: Math.round(842 * fit) };
+}
+/* 한 쪽 틀 — 『전기치트키』 실물 교재 톤(2026-12-26): Chapter 띠 + PART 바 + 순백 본문 + 오른쪽 쪽번호
+   opts.tab = true 이면 우측 옆면 세로 과목 색인 탭을 단다(펼침의 맨 오른쪽 쪽에만). */
+function bqPageShell(p, sk, bodyHtml, footLabel, opts) {
+  const subj = SUBJ_NAME[sk] || '';
+  const tab = opts && opts.tab ? `<aside class="bq-tab" aria-hidden="true">${escapeHtml(subj)}</aside>` : '';
+  return `<div class="bq-pg">
+    <header class="bq-head">
+      <div class="bq-band">
+        <div class="bq-arch">
+          <span class="bq-ch"><span class="bq-ch-l">Chapter</span><b class="bq-ch-n">${pad2(p.ch || 0)}</b></span>
+          <span class="bq-ch-t">${escapeHtml(p.chTitle || '')}</span>
+          <span class="bq-brand">전기기사 필기 치트키 | ${escapeHtml(subj)}</span>
+        </div>
+      </div>
+      <div class="bq-partrow">
+        <span class="bq-tag">기출</span>
+        <span class="bq-partbar">
+          <span class="bq-run-l">PART ${pad2(p.no)} · ${escapeHtml(p.title || '')} 기출</span>
+          <span class="bq-run-r"><em>회독</em> <b class="m-ok">○</b> <b class="m-mb">△</b> <b class="m-no">✕</b></span>
+        </span>
+      </div>
+    </header>
+    <div class="bq-body">${bodyHtml}</div>
+    <footer class="bq-foot"><span class="bq-foot-s">${escapeHtml(subj)}</span> <span class="bq-dot" aria-hidden="true">•</span> <span class="bq-foot-n">${footLabel || '&nbsp;'}</span></footer>
+    ${tab}
+  </div>`;
+}
+
+function paintBookQuiz() {
+  const key = S.part;
+  const p = key ? PART[key] : null;
+  const spread = $('#spread');
+  if (!p || !spread) return;
+  const sk = key.split('#')[0];
+  const qs = bqFiltered(p);
+  bqPreloadImgs(qs);
+  const fit = bqFit();
+  if (!fit) return;
+  const cols = fit.cols, cssW = fit.w, cssH = fit.h;
+  spread.dataset.spread = String(cols);
+  const leaves = $$('.bqleaf[data-slot]', spread);
+  leaves.forEach(l => { l.hidden = true; l.innerHTML = ''; l.classList.remove('gutter-l', 'gutter-r'); });
+
+  /* 1) 측정용 쪽(화면 밖)으로 한 쪽 본문 높이 H와 문제별 높이를 잰다 */
+  const probe = document.createElement('div');
+  probe.className = 'leaf bqleaf bqprobe';
+  probe.setAttribute('aria-hidden', 'true');
+  probe.style.width = cssW + 'px';
+  probe.style.height = cssH + 'px';
+  probe.innerHTML = bqPageShell(p, sk, '', '');
+  spread.appendChild(probe);
+  const probeBody = probe.querySelector('.bq-body');
+  const H = probeBody.clientHeight;
+  const items = qs.map(q => {
+    const idx = p.questions.indexOf(q);
+    const holder = document.createElement('div');
+    holder.innerHTML = qCardBook(q, idx);
+    const card = holder.firstElementChild;
+    probeBody.appendChild(card);
+    let h = card.getBoundingClientRect().height;
+    let figmax = 0, ks = 1;
+    const fig = card.querySelector('.figwrap');
+    if (fig && h > H - BQ_PAD) {
+      /* 그림이 큰 문제: 한 쪽에 들어올만큼 그림 높이를 줄여 다시 잰다(최소 80px까지) */
+      const inner = fig.querySelector('svg, img');
+      for (let k = 0; k < 3 && inner && h > H - BQ_PAD; k++) {
+        const curH = inner.getBoundingClientRect().height;
+        const lim = parseFloat(getComputedStyle(inner).maxHeight) || curH;
+        const base = Math.min(curH, lim);
+        if (base <= 80) break;
+        const nv = Math.max(80, Math.floor(base - (h - (H - BQ_PAD)) - 1));
+        if (nv >= base) break;
+        figmax = nv;
+        card.style.setProperty('--bqfig', nv + 'px');
+        h = card.getBoundingClientRect().height;
+      }
+    }
+    if (h > H - BQ_PAD) {
+      /* 그래도 길면(그림 없는 긴 법령 문제 등) 그 문제만 글씨를 한 단계씩 줄여 한 쪽에 맞춘다(최소 78%) */
+      for (let k = 0; k < 7 && h > H - BQ_PAD; k++) {
+        const next = Math.max(0.78, Math.round((ks - 0.04) * 100) / 100);
+        if (next === ks) break;
+        ks = next;
+        card.style.setProperty('--bqks', String(ks));
+        h = card.getBoundingClientRect().height;
+      }
+    }
+    const inner = fig ? fig.querySelector('svg, img') : null;
+    const imgH = inner ? inner.getBoundingClientRect().height : 0;   /* DOM에 붙어 있을 때 재야 한다 */
+    probeBody.removeChild(card);
+    return { q, idx, h, figmax, ks, imgH, tight: h > H - BQ_PAD + 0.5 };
+  });
+  probe.remove();
+
+  /* 2) 쪽 나누기: 한 쪽에 최대 4문제(목표 3~4, 그림 큰 문제는 1~2). 합이 본문 높이를 넘으면 다음 쪽으로.
+        자리가 조금 모자라면 그림이 있는 문항의 그림만 조금 줄여(최소 BQ_FIG_MIN) 한 문제를 더 얹는다. */
+  const BQ_FIG_MIN = 110;  /* 더 줄일 수 있는 그림 최소 높이(px) — 이 아래로는 그림 글씨가 노안에 읽기 어려워 줄이지 않는다 */
+  const pages = [];
+  let cur = [], curH = 0;
+  for (const it of items) {
+    if (!cur.length) { cur.push(it); curH += it.h; continue; }
+    const lim = H - BQ_PAD;
+    let over = curH + it.h - lim;
+    if (cur.length >= BQ_MAX_PER_PAGE || over > 0) {
+      if (cur.length < BQ_MAX_PER_PAGE && over > 0) {
+        const page = cur.concat([it]);
+        const slack = x => Math.max(0, (x.imgH || 0) - BQ_FIG_MIN);
+        const save = page.reduce((s, x) => s + slack(x), 0);
+        if (save >= over + 0.5) {                      /* 0.5px 넉넉하게 깎아 넘침을 막는다 */
+          let need = over + 0.5;
+          for (const x of page.filter(x => slack(x) > 0).sort((a, b) => slack(b) - slack(a))) {
+            if (need <= 0) break;
+            const cut = Math.min(need, slack(x));
+            x.figmax = Math.round((x.imgH - cut) * 10) / 10;
+            x.h -= cut; x.imgH -= cut;
+            need -= cut;
+          }
+          curH = cur.reduce((s, x) => s + x.h, 0);
+          over = curH + it.h - lim;
+        }
+      }
+      if (cur.length >= BQ_MAX_PER_PAGE || over > 0) { pages.push(cur); cur = []; curH = 0; }
+    }
+    cur.push(it); curH += it.h;
+  }
+  if (cur.length) pages.push(cur);
+  const total = pages.length;
+  bqTotal = total;
+  S.qpage = clamp(parseInt(S.qpage, 10) || 1, 1, Math.max(1, total));
+
+  /* 3) 지금 펼침의 쪽들을 종이 면에 채운다 */
+  let shown = 0;
+  if (!total) {
+    const leaf = leaves[0];
+    const f = S.filters[key] || 'all';
+    leaf.hidden = false;
+    leaf.style.width = cssW + 'px';
+    leaf.style.height = cssH + 'px';
+    leaf.innerHTML = bqPageShell(p, sk, `<div class="quiz-empty bq-empty">${escapeHtml(f !== 'all' ? '이 필터에 해당하는 문제가 없어요.' : '이 PART에는 기출이 없어요.')}</div>`, '기출 0 / 0', { tab: true });
+    shown = 1;
+  } else {
+    const visN = Math.min(cols, total - S.qpage + 1);   /* 지금 펼침에 보이는 쪽 수 — 맨 오른쪽 쪽에만 과목 색인 탭 */
+    for (let i = 0; i < leaves.length; i++) {
+      const leaf = leaves[i];
+      if (!leaf) continue;
+      const pg = S.qpage + i;
+      if (i >= cols || pg > total) { leaf.hidden = true; continue; }
+      leaf.hidden = false;
+      leaf.style.width = cssW + 'px';
+      leaf.style.height = cssH + 'px';
+      leaf.dataset.qp = String(pg);
+      const body = pages[pg - 1].map(it => qCardBook(it.q, it.idx, { figmax: it.figmax, ks: it.ks, tight: it.tight })).join('');
+      leaf.innerHTML = bqPageShell(p, sk, body, `기출 ${pg} / ${total}`, { tab: i === visN - 1 });
+      shown++;
+    }
+    const vis = leaves.filter(l => !l.hidden);
+    vis.forEach((l, i) => { l.classList.toggle('gutter-r', i < vis.length - 1); l.classList.toggle('gutter-l', i > 0); });
+  }
+  bindCards();
+
+  /* 4) 상단 바 쪽수·화살표 상태 */
+  const bp = $('#barPg');
+  if (bp) {
+    bp.hidden = false;
+    if (!total) bp.textContent = '기출 0 / 0쪽';
+    else {
+      const last = S.qpage + shown - 1;
+      bp.textContent = shown > 1 ? `기출 ${S.qpage}–${last} / ${total}쪽` : `기출 ${S.qpage} / ${total}쪽`;
+    }
+  }
+  const sp = $('#sidePrev'), sn = $('#sideNext');
+  if (sp) { sp.disabled = false; sp.setAttribute('aria-label', `이전 · 이론 ${S.qRet || p.end}쪽`); }
+  if (sn) {
+    const atEnd = !total || S.qpage + cols > total;
+    const nextTheory = p.end + 1 <= BOOK.pages;
+    sn.disabled = atEnd && !nextTheory;
+    sn.setAttribute('aria-label', atEnd ? (nextTheory ? `다음 · 이론 ${p.end + 1}쪽` : '다음 쪽 없음') : `다음 · 기출 ${Math.min(total, S.qpage + cols)}쪽`);
+  }
+  if (total && pages[S.qpage - 1] && pages[S.qpage - 1][0]) S.lastQid = pages[S.qpage - 1][0].q.id;
+}
+
+/* 책 속 기출 화살표/키보드 이동 — 한 펼침씩 */
+function bqGo(delta) {
+  const p = S.part ? PART[S.part] : null;
+  if (!p) return;
+  const step = clamp(S.spread, 1, 2);
+  const total = bqTotal;
+  if (delta > 0) {
+    if (total && S.qpage + step <= total) { navTick++; S.qpage += step; paintBookQuiz(); schedulePosSave(); return; }
+    const nx = p.end + 1;                    /* 기출 마지막 펼침 → 다음 PART 이론 첫 쪽 */
+    if (nx <= BOOK.pages) openPage(nx);
+    return;
+  }
+  if (total && S.qpage > 1) { navTick++; S.qpage = Math.max(1, S.qpage - step); paintBookQuiz(); schedulePosSave(); return; }
+  openPage(S.qRet || p.end);                 /* 기출 첫 펼침 → 방금 보던 이론 마지막 펼침 */
+}
+
 /* ── 이론 흐름 속 기출(readq) — 종이책처럼 PART 이론 마지막 장을 넘기면 책 안에 열린다 ── */
-function openReadQuiz(sk, pn, retPage) {
+function openReadQuiz(sk, pn, retPage, qpage) {
   const key = `${sk}#${pn}`;
   const p = PART[key];
   if (!p || !p.questions.length) return false;
   navTick++;
   closeDrawer();
-  S.qRet = clamp(retPage || p.end, 1, BOOK.pages);   /* '이전(‹)'은 방금 보던 펼침으로 되돌린다 */
+  S.qRet = clamp(retPage || theorySpreadStart(p.end), 1, BOOK.pages);   /* '이전(‹)'은 방금 보던 이론 펼침으로 되돌린다 */
   S.part = key;
   S.page = p.end;                                    /* 상단 바·목차가 이 PART를 가리키게 */
+  S.qpage = Math.max(1, parseInt(qpage, 10) || 1);   /* 기출은 첫 펼침(1–2쪽)부터 */
   S.view = 'readq';
   render();
   schedulePosSave();
   return true;
+}
+/* 이론 쪽 번호 n이 들어 있는 펼침의 첫 쪽(펼침은 1쪽부터 step 간격) */
+function theorySpreadStart(n) {
+  const step = clamp(S.spread, 1, 2);
+  return Math.max(1, n - ((n - 1) % step));
 }
 /* 지금 펼침 안에 끝나는(그리고 기출이 있는) PART — 가장 앞쪽 것 */
 function partEndAtView() {
@@ -1035,30 +1296,92 @@ function viewReadQ() {
   const key = S.part;
   const p = key ? PART[key] : null;
   if (!p) return `<div class="quiz-sec"><div class="quiz-empty">PART를 찾지 못했어요. 목차에서 다시 골라 주세요.</div></div>`;
-  const [sk] = key.split('#');
   const { chips, cycSeg } = quizHeadHtml(key, p);
-  const n = p.questions.length;
+  /* 2026-12-26: 세로 스크롤 목록 → PDF 이론처럼 종이책 펼침. 슬림 툴바(싸이클·필터)는 책 바깥쪽 위에 */
   return `<div class="reader readq${tocPanelOpen && !window.ytOn ? '' : ' no-toc'}">
     <div class="pagecol">
-      <div class="qinline" id="qinline">
-        <div class="qi-hd">
-          <span class="qi-k">기출</span>
-          <h2 class="qi-t">${escapeHtml(SUBJ_NAME[sk] || '')} PART ${pad2(p.no)} · ${escapeHtml(p.title)} 기출 <span class="qi-c">(${n}문제)</span></h2>
-          <button class="hbtn" data-page="${p.end}">‹ 이론 p.${p.end}</button>
-        </div>
-        <div class="qi-sub">${escapeHtml(SUBJ_NAME[sk] || '')} · ${escapeHtml(p.chTitle)} · ${escapeHtml(pLabel(p))} · 이론 ${p.start}–${p.end}쪽 바로 다음에 이어짐</div>
-        <div class="qi-bar">
-          <div class="cyclebar"><span class="cbl">학습 싸이클</span><span class="seg cycseg">${cycSeg}</span></div>
-          <div class="filters" id="qFilters">${chips}</div>
-        </div>
-        ${CYC_LEGEND}
-        <div id="qlist" class="qgrid"></div>
+      <div class="bqbar" id="bqBar">
+        <div class="cyclebar"><span class="cbl">학습 싸이클</span><span class="seg cycseg">${cycSeg}</span></div>
+        <div class="filters" id="qFilters">${chips}</div>
       </div>
-      <button class="sidenav prev" id="sidePrev" aria-label="이전 · 이론 ${p.end}쪽">‹</button>
-      <button class="sidenav next" id="sideNext" aria-label="다음 · ${p.end + 1}쪽">›</button>
+      <div class="sheet bqsheet" id="sheet">
+        <div class="spread bqspread" id="spread" data-spread="${clamp(S.spread, 1, 2)}">
+          <div class="leaf bqleaf" data-slot="0"></div>
+          <div class="leaf bqleaf" data-slot="1" hidden></div>
+        </div>
+      </div>
+      <button class="sidenav prev" id="sidePrev" aria-label="이전">‹</button>
+      <button class="sidenav next" id="sideNext" aria-label="다음">›</button>
     </div>
     ${tocPanelOpen && !window.ytOn ? viewRtoc() : ''}
   </div>`;
+}
+
+/* 보기 4개가 모두 아주 짧은 숫자·기호(예: 3 / 4 / 9 / 10)면 한 줄 4열로 — 세로 높이를 아낀다 */
+function bqChoicesShort4(q) {
+  if (!q.choices || q.choices.length !== 4) return false;
+  const pl = q.choices.map(c => String(c).replace(/<[^>]+>/g, '').replace(/&[a-z#0-9]+;/gi, ' ').trim());
+  return pl.every(t => t.length <= 4) || pl.every(t => /^[0-9.,\-\s]+$/.test(t) && t.length <= 6);
+}
+
+/* 책 속 기출 카드 — 종이책 문항(01, 02…) / 접근법·풀이 / ○·△·✕ 회독 체크.
+   bindCards·refreshCard가 일하는 class(qcard·qtext·chs·cyc·sol·approach·verdict)를 그대로 쓴다. */
+function qCardBook(q, idx, opts) {
+  const cl = S.cycle - 1;
+  const r = normRec(S.q[q.id]) || blankRec();
+  const curSel = r.sels[cl] || 0;
+  const curSolved = curSel > 0;
+  const num = pad2(idx + 1);
+  const cyc = r.c.map((v, i) =>
+    `<button data-cyc="${i + 1}" class="${cycCls(v)}" aria-label="${i + 1}싸이클 ${cycWord(v)}">${cycMark(v)}</button>`).join('');
+  const cycLabels = r.c.map((_, i) => `<span>${i + 1}</span>`).join('');
+  const choices = q.choices.map((c, i) => {
+    const isSel = curSel === i + 1, isAns = q.ans === i + 1;
+    let cls = '';
+    if (curSolved && isAns) cls = 'correct';
+    else if (curSolved && isSel) cls = 'wrong';
+    return `<li data-ch="${i + 1}" class="${cls}"><span class="no">${'①②③④'[i]}</span><span class="tx">${c}</span></li>`;
+  }).join('');
+  const sol = q.sol || {};
+  const steps = (sol.steps || []).map(st => `<div class="step">${st}</div>`).join('');
+  const point = (sol.point || []).map(x => `<div class="point">${x}</div>`).join('');
+  const vid = q.video || sol.video;
+  const verdict = !curSolved ? '' : `<span class="verdict ${curSel === q.ans ? 'ok' : 'no'}">${curSel === q.ans ? '정답' : '오답'}</span>`;
+  const style = (opts && (opts.figmax || (opts.ks && opts.ks < 1)))
+    ? ` style="${opts.figmax ? `--bqfig:${opts.figmax}px;` : ''}${opts.ks && opts.ks < 1 ? `--bqks:${opts.ks}` : ''}"` : '';
+  return `<article class="qcard bqcard${curSolved ? ' answered' : ''}${opts && opts.tight ? ' bq-tight' : ''}" id="q-${q.id}" data-qid="${q.id}" data-part="${q._subj}#${q._partNo}"${style}>
+    <div class="qhead">
+      <div class="qno">${num.slice(0, 1)}<em>${num.slice(1)}</em></div>
+      <div class="mid"><div class="src">${escapeHtml(q.tag || '')}</div></div>
+      <div class="hd-check">
+        <div class="lab">회독</div>
+        <div class="cyc">${cyc}</div>
+        <div class="cyc-labels">${cycLabels}</div>
+      </div>
+    </div>
+    <div class="qtext">${q.q}</div>
+    ${q.fig ? '<figure class="figwrap">' + q.fig.replace(/\sloading="lazy"/ig, '') + '</figure>' : ''}
+    <ul class="chs${bqChoicesShort4(q) ? ' chs4' : ''}">${choices}</ul>
+    <div class="actrow">
+      <button class="hintbtn hbtn" data-hint="1" aria-expanded="false">접근법</button>
+      <button class="solbtn" data-sol="1" aria-expanded="false"><span>풀이</span><span>▾</span></button>
+      ${vid ? `<a class="vbtn" href="${vid}" target="_blank" rel="noopener">▶ 영상</a>` : ''}
+      <button class="star${S.stars[q.id] ? ' on' : ''}" data-star="1" aria-label="별표">${S.stars[q.id] ? '★' : '☆'}</button>
+      ${verdict}
+    </div>
+    <div class="qbody">
+      <div class="approach" hidden>
+        <span class="lb">접근법</span>
+        <span><b>${escapeHtml(q.tag || '')}</b> — ${q.approach || '관련 공식을 떠올린 뒤 보기를 비교해 보세요.'}</span>
+      </div>
+      <div class="sol" hidden>
+        <div class="ansbar"><span class="al">정답</span><span class="an">${'①②③④'[q.ans - 1] || ''}</span><span class="av">${sol.ans || ''}</span></div>
+        ${steps}
+        ${point}
+        ${vid ? `<a class="vlink" href="${vid}" target="_blank" rel="noopener">▶ 영상 해설 바로가기</a>` : ''}
+      </div>
+    </div>
+  </article>`;
 }
 
 /* ── 기출 ── */
@@ -1271,7 +1594,6 @@ function viewSet() {
       <span class="seg" id="spSeg">
         <button data-sp="1" class="${prefSpread === 1 ? 'on' : ''}">1쪽</button>
         <button data-sp="2" class="${prefSpread === 2 ? 'on' : ''}">2쪽 펼침</button>
-        <button data-sp="3" class="${prefSpread === 3 ? 'on' : ''}">3쪽 펼침</button>
       </span></div>
     <div class="set-row"><b>기기 모드</b><span class="subj-pct" id="setDev">${deviceMode() === 'tablet' ? '태블릿 (자동)' : 'PC (자동)'}</span></div>
     <div class="set-row"><b>회독 동기화</b><span class="subj-pct" id="setSync">${escapeHtml(syncLabel)}</span></div>
@@ -1316,6 +1638,7 @@ function fsSync() {
 function fsRepaint() {
   /* 전체화면으로 창 크기가 바뀌면 지금 보는 쪽을 새 크기에 다시 맞춰 그린다 */
   setTimeout(() => {
+    if (S.view === 'readq') { if (syncSpread(false)) render(); else paintBookQuiz(); return; }
     if (S.view !== 'read' || !BOOK.doc) return;
     if (syncSpread(false)) render(); else paintSpread();
   }, 160);
@@ -1347,7 +1670,7 @@ function bindCommon() {
   $$('#rtocBody [data-toc-subj]').forEach(b => b.onclick = () => {
     const sk = b.dataset.tocSubj;
     const open = b.getAttribute('aria-expanded') !== 'true';   /* 지금 펼쳐진 과목을 다시 누르면 접기 */
-    const cur = tocActive(S.view === 'read' ? S.page : null);
+    const cur = tocActive(tocHerePage());
     tocPick = { book: cur ? cur.subj : null, subj: open ? sk : null };
     $$('#rtocBody .rtoc-subj').forEach(box => {
       const btn = box.querySelector('[data-toc-subj]');
@@ -1398,12 +1721,14 @@ function bindCommon() {
     refreshFilterCounts();
     if (S.view === 'wrong') render();
     else if (S.view === 'quiz') renderQuizList();
+    else if (S.view === 'readq') paintBookQuiz();   /* '이번 싸이클 미풀이' 필터는 싸이클에 따라 목록이 달라진다 */
     toast(`${S.cycle}싸이클로 기록합니다`);
   });
   $$('#qFilters .fchip').forEach(b => b.onclick = () => {
     S.filters[S.part] = b.dataset.f;
     $$('#qFilters .fchip').forEach(x => x.classList.toggle('on', x === b));
-    renderQuizList();
+    if (S.view === 'readq') { S.qpage = 1; paintBookQuiz(); schedulePosSave(); }   /* 필터를 바꾸면 쪽을 다시 세고 1쪽부터 */
+    else renderQuizList();
   });
   $$('[data-wf]').forEach(b => b.onclick = () => { S.filters['__wrong'] = b.dataset.wf; render(); });
   $$('[data-page]').forEach(b => b.onclick = () => openPage(parseInt(b.dataset.page, 10)));
@@ -1530,13 +1855,15 @@ function setZoom(z) {
   paintSpread();
 }
 function setSpread(n) {
-  prefSpread = n === 3 ? 3 : (n === 1 ? 1 : 2);   /* 사용자가 고른 쪽 수를 기억한다 */
+  prefSpread = n === 1 ? 1 : 2;   /* 사용자가 고른 쪽 수를 기억한다 (3쪽 보기 없음) */
+  spreadPicked = true;
   navTick++;
   const eff = spreadFor(prefSpread, stageWidth());
   S.spread = eff;
   paintSpreadSeg();
   if (eff !== prefSpread) toast(`교재 폭이 좁아 지금은 ${eff}쪽으로 보여요 · 창을 넓히거나 영상 칸을 줄이면 ${prefSpread}쪽으로 돌아갑니다`);
   if (S.view === 'read') { S.page = clamp(S.page, 1, BOOK.pages); render(); schedulePosSave(); }
+  else if (S.view === 'readq') { render(); schedulePosSave(); }
 }
 
 /* ─────────────── 지금 보는 이론 쪽 인쇄 ───────────────
@@ -1562,7 +1889,7 @@ async function printCurrent() {
   try {
     const pages = visiblePages().filter(n => n <= BOOK.pages);
     holder = document.createElement('div');
-    holder.className = 'printsheet' + (pages.length === 1 ? ' single' : '') + (pages.length === 3 ? ' three' : '');
+    holder.className = 'printsheet' + (pages.length === 1 ? ' single' : '');
     holder.setAttribute('aria-hidden', 'true');
     const row = document.createElement('div');
     row.className = 'psrow';
@@ -1694,7 +2021,7 @@ async function boot() {
   $('#homeBtn').onclick = goHome;
   $('#tocBtn').onclick = () => {
     /* 유튜브 칸이 열려 있을 때는 영상 밑 목차를, 아니면 오른쪽 목차 패널을 접고 편다 */
-    if (S.view === 'read' && (window.ytOn || tocPanelFits())) {
+    if ((S.view === 'read' || S.view === 'readq') && (window.ytOn || tocPanelFits())) {
       if (window.ytOn) ytTocOpen = !ytTocOpen;
       else tocPanelOpen = !tocPanelOpen;
       render(); return;
@@ -1735,7 +2062,7 @@ async function boot() {
     if (e.key === 'Escape') { closeDrawer(); closeZoom(); return; }
     if (e.key === 'f' || e.key === 'F') { e.preventDefault(); fsToggle(); return; }
     if (e.key === 'm' || e.key === 'M') { e.preventDefault(); if ($('#drawer').hidden) openDrawer(); else closeDrawer(); return; }
-    if ((S.view === 'read' || S.view === 'readq') && BOOK.doc) {
+    if ((S.view === 'read' && BOOK.doc) || S.view === 'readq') {
       if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); goPages(1); }
       else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); goPages(-1); }
       else if (e.key === 'Home') { e.preventDefault(); openPage(1); }
@@ -1750,6 +2077,7 @@ async function boot() {
   window.addEventListener('resize', () => {
     clearTimeout(rz);
     rz = setTimeout(() => {
+      if (S.view === 'readq') { if (syncSpread(true)) render(); else paintBookQuiz(); return; }
       if (S.view !== 'read' || !BOOK.doc) return;
       if (syncSpread(true)) render();          /* 폭이 기준을 넘나들면 쪽 수를 바꿔 다시 그린다 */
       else paintSpread();
@@ -1759,7 +2087,8 @@ async function boot() {
   /* 통합판: PC↔태블릿 모드가 바뀌면(창 폭·iPad 판별) 쪽 수·목차 패널 기준을 다시 적용한다 */
   if (window.EbookDeviceMode && EbookDeviceMode.watch) {
     EbookDeviceMode.watch(() => {
-      if (S.view === 'read' && BOOK.doc) { if (syncSpread(false)) render(); else paintSpread(); }
+      if (S.view === 'readq') { if (syncSpread(false)) render(); else paintBookQuiz(); }
+      else if (S.view === 'read' && BOOK.doc) { if (syncSpread(false)) render(); else paintSpread(); }
       else if (S.view === 'lib' || S.view === 'set') render();
     });
   }
