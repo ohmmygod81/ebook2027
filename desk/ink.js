@@ -1,5 +1,5 @@
 /* 2027 전기기사 필기 치트키 · 이론 PDF 필기 레이어 (2026-12-27)
-   형광펜(노랑·분홍·하늘) · 펜(빨강·검정) · 지우개(획 단위) · 직선 밑줄 · 되돌리기 · 이 쪽 지우기(2단계)
+   형광펜(연두·주황·분홍 형광톤) · 펜(빨강·검정) · 지우개(획 단위) · 직선 밑줄 · 되돌리기 · 이 쪽 지우기(2단계)
    - 평소에는 꺼져 있다. 상단 바의 '필기' 버튼을 누를 때만 작은 플로팅 도구 바가 뜬다(쪽 크기 변화 0px).
    - 모든 획 좌표는 쪽(pageNum) 기준 정규화 비율 0~1, 굵기 w 도 쪽 너비 비율이다 →
      1·2쪽 · 확대 · 창 크기 · 유튜브 열기/닫기 · 기기 전환에서도 같은 글자 위에 그대로 그려진다.
@@ -12,7 +12,8 @@
   'use strict';
 
   const BASE = 'https://hoho-a270e-default-rtdb.firebaseio.com/ebook2027_sync_v1/choi_ebook_ink_v1/';
-  const HL_COLORS = ['#ffe066', '#ff8fab', '#74c0fc'];
+  const HL_COLORS = ['#9ef01a', '#ff9914', '#ff5ea8'];   /* 연두형광 · 주황형광 · 분홍형광 */
+  const HL_LABELS = { '#9ef01a': '연두', '#ff9914': '주황', '#ff5ea8': '분홍' };
   const PEN_COLORS = ['#e03131', '#212529'];
   const WIDTH = { hl: { thin: 0.014, normal: 0.022 }, pen: { thin: 0.0028, normal: 0.0052 } };
   const SAVE_DEBOUNCE = 800;
@@ -612,7 +613,7 @@
     el.setAttribute('role', 'toolbar');
     el.setAttribute('aria-label', '필기 도구');
     el.hidden = true;
-    const hlSw = HL_COLORS.map(c => `<button class="ink-sw hl" type="button" data-tool="hl" data-color="${c}" style="--c:${c}" title="${c === '#ffe066' ? '노랑' : c === '#ff8fab' ? '분홍' : '하늘'} 형광펜" aria-label="${c === '#ffe066' ? '노랑' : c === '#ff8fab' ? '분홍' : '하늘'} 형광펜"></button>`).join('');
+    const hlSw = HL_COLORS.map(c => { const n = HL_LABELS[c] || ''; return `<button class="ink-sw hl" type="button" data-tool="hl" data-color="${c}" style="--c:${c}" title="${n} 형광펜" aria-label="${n} 형광펜"></button>`; }).join('');
     const penSw = PEN_COLORS.map(c => `<button class="ink-sw pen" type="button" data-tool="pen" data-color="${c}" style="--c:${c}" title="${c === '#e03131' ? '빨강' : '검정'} 펜" aria-label="${c === '#e03131' ? '빨강' : '검정'} 펜"></button>`).join('');
     el.innerHTML =
       `<button class="ink-t" type="button" data-tool="hand" title="손 — 평소처럼 넘기기·스크롤·확대">${svg(ICO.hand)}<span>손</span></button>` +
