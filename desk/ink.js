@@ -1,5 +1,5 @@
-/* 2027 전기기사 필기 치트키 · 이론 PDF 필기 레이어 (2026-12-27)
-   형광펜(연두·주황·분홍 형광톤) · 펜(빨강·검정) · 지우개(획 단위) · 직선 밑줄 · 되돌리기 · 이 쪽 지우기(2단계)
+/* 2027 전기기사 필기 치트키 · 이론 PDF 필기 레이어 (2026-12-28)
+   형광펜(연두·주황·분홍 형광톤, 50% 투명도) · 펜(빨강·검정, 100%) · 지우개(획 단위) · 직선 밑줄 · 되돌리기 · 이 쪽 지우기(2단계)
    - 평소에는 꺼져 있다. 상단 바의 '필기' 버튼을 누를 때만 작은 플로팅 도구 바가 뜬다(쪽 크기 변화 0px).
    - 모든 획 좌표는 쪽(pageNum) 기준 정규화 비율 0~1, 굵기 w 도 쪽 너비 비율이다 →
      1·2쪽 · 확대 · 창 크기 · 유튜브 열기/닫기 · 기기 전환에서도 같은 글자 위에 그대로 그려진다.
@@ -14,6 +14,7 @@
   const BASE = 'https://hoho-a270e-default-rtdb.firebaseio.com/ebook2027_sync_v1/choi_ebook_ink_v1/';
   const HL_COLORS = ['#9ef01a', '#ff9914', '#ff5ea8'];   /* 연두형광 · 주황형광 · 분홍형광 */
   const HL_LABELS = { '#9ef01a': '연두', '#ff9914': '주황', '#ff5ea8': '분홍' };
+  const HL_ALPHA = 0.5;            /* 형광펜 획만 50% 투명도로 그린다(펜은 100% 선명) */
   const PEN_COLORS = ['#e03131', '#212529'];
   const WIDTH = { hl: { thin: 0.014, normal: 0.022 }, pen: { thin: 0.0028, normal: 0.0052 } };
   const SAVE_DEBOUNCE = 800;
@@ -151,6 +152,8 @@
     const pts = st.p;
     if (!pts || !pts.length) return;
     const lw = Math.max(1, (st.w || 0.004) * W);
+    ctx.save();
+    ctx.globalAlpha = (st.t === 'hl') ? HL_ALPHA : 1;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.strokeStyle = st.c;
@@ -163,16 +166,19 @@
       } else {
         ctx.beginPath(); ctx.moveTo(a[0] * W, a[1] * H); ctx.lineTo(b[0] * W, b[1] * H); ctx.stroke();
       }
+      ctx.restore();
       return;
     }
     if (pts.length === 1) {
       ctx.beginPath(); ctx.arc(pts[0][0] * W, pts[0][1] * H, lw / 2, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
       return;
     }
     ctx.beginPath();
     ctx.moveTo(pts[0][0] * W, pts[0][1] * H);
     for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0] * W, pts[i][1] * H);
     ctx.stroke();
+    ctx.restore();
   }
 
   function redrawLeaf(leaf) {

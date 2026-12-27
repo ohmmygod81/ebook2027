@@ -1,0 +1,66 @@
+/* 2027 전기기사 필기 치트키 · 공학용 계산기(fx-570ES PLUS) 구석 버튼 + 팝업 패널 (2026-12-28)
+   - 우측 하단 구석의 작은 원형 버튼(44px)을 누르면 바로 위에 iframe 패널이 열린다(새 탭·주소 이동 없음).
+   - 통합판(desk)과 공용 PC 404 위장판에 같은 파일을 쓴다. */
+
+:root{ --calc-fab-b:14px; --calc-panel-b:66px }
+/* 필기 도구 바(inkbar, 화면 아래 8px·높이 44px)가 열려 있어도 겹치지 않게 위로 비켜 준다 */
+html.ink-open{ --calc-fab-b:64px; --calc-panel-b:116px }
+
+.calcfab{
+  position:fixed; right:14px; bottom:var(--calc-fab-b,14px); z-index:48;
+  width:44px; height:44px; padding:0; border-radius:999px; display:grid; place-items:center;
+  border:1px solid var(--line,#E4E2E0); background:var(--card,#fff); color:var(--ink2,#4A4744);
+  box-shadow:0 6px 18px -8px rgba(40,25,20,.35), 0 1px 2px rgba(40,25,20,.08);
+  cursor:pointer; -webkit-tap-highlight-color:transparent;
+  transition:transform .08s, bottom .16s, background .12s, border-color .12s, color .12s
+}
+.calcfab[hidden]{ display:none!important }
+.calcfab svg{ width:22px; height:22px; display:block }
+.calcfab:hover{ background:var(--pink2,#FBF2F1); border-color:var(--pink,#F7E4E3); color:var(--ink,#1D1D1F) }
+.calcfab:active{ transform:scale(.94) }
+.calcfab.on{ background:var(--ink,#1D1D1F); border-color:var(--ink,#1D1D1F); color:var(--card,#fff) }
+:root.dark .calcfab.on{ background:var(--coral,#C85A53); border-color:var(--coral,#C85A53); color:#fff }
+.calcfab:focus-visible{ outline:2px solid var(--coral,#C85A53); outline-offset:2px }
+
+.calcpanel{
+  position:fixed; right:14px; bottom:var(--calc-panel-b,66px); z-index:49;
+  width:360px; max-width:calc(100vw - 20px);
+  height:600px; max-height:calc(100vh - var(--calc-panel-b,66px) - 14px);
+  display:flex; flex-direction:column; overflow:hidden;
+  background:var(--card,#fff); border:1px solid var(--line,#E4E2E0); border-radius:16px;
+  box-shadow:0 22px 50px -18px rgba(40,25,20,.48), 0 2px 8px rgba(40,25,20,.10)
+}
+.calcpanel[hidden]{ display:none!important }
+
+.calchead{
+  flex:0 0 auto; height:42px; display:flex; align-items:center; gap:4px;
+  padding:0 5px 0 10px; cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none;
+  border-bottom:1px solid var(--line,#E4E2E0);
+  background:color-mix(in srgb, var(--card,#fff) 90%, var(--paper,#F2F2F7))
+}
+.calchead.dragging{ cursor:grabbing }
+.calcgrip{ flex:0 0 auto; width:14px; height:18px; display:grid; place-items:center; color:var(--mut,#86868B) }
+.calcgrip svg{ width:12px; height:16px; display:block }
+.calctitle{
+  flex:1 1 auto; min-width:0; display:flex; align-items:baseline; gap:6px;
+  font-size:13px; font-weight:800; letter-spacing:-.01em; color:var(--ink,#1D1D1F);
+  white-space:nowrap; overflow:hidden
+}
+.calctitle small{ font-size:11.5px; font-weight:600; color:var(--mut,#86868B); letter-spacing:0 }
+.calcx{
+  flex:0 0 auto; width:32px; height:32px; padding:0; border:0; border-radius:9px; background:transparent;
+  color:var(--ink2,#4A4744); display:grid; place-items:center; cursor:pointer
+}
+.calcx svg{ width:16px; height:16px; display:block }
+.calcx:hover{ background:var(--line2,#F1EFED); color:var(--ink,#1D1D1F) }
+.calcx:focus-visible{ outline:2px solid var(--coral,#C85A53); outline-offset:-2px }
+
+.calcframe{ flex:1 1 auto; width:100%; height:100%; min-height:0; border:0; display:block; background:#E6E8EE }
+
+@media (max-width:420px){
+  .calcpanel{ right:10px; width:calc(100vw - 20px) }
+  .calcfab{ right:10px }
+}
+@media print{
+  .calcfab, .calcpanel{ display:none!important }
+}
