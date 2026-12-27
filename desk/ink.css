@@ -1,0 +1,70 @@
+/* 2027 전기기사 필기 치트키 · 이론 PDF 필기 레이어 (2026-12-27)
+   형광펜·펜·지우개·직선·되돌리기 — 평소에는 꺼져 있고(상단 바 '필기' 버튼), 켤 때만 작은 플로팅 바가 뜬다.
+   꺼져 있는 동안에는 필기 캔버스가 터치·마우스를 그대로 통과시켜 PDF 넘김·스크롤·확대가 평소와 똑같다. */
+
+/* 상단 바 '필기' 토글 버튼 (기출 화면의 '필터' 버튼과 같은 결) */
+.readtools .inktoggle{
+  flex:0 0 auto; display:inline-flex; align-items:center; gap:4px; white-space:nowrap;
+  height:30px; border:1px solid var(--line); background:var(--card); color:var(--ink2);
+  border-radius:999px; padding:0 11px 0 9px; font-size:12px; font-weight:800; line-height:1; cursor:pointer
+}
+.readtools .inktoggle svg{ width:15px; height:15px; flex:0 0 auto }
+.readtools .inktoggle:hover{ background:var(--pink2); border-color:var(--pink) }
+.readtools .inktoggle.on{ background:var(--ink); border-color:var(--ink); color:var(--card) }
+:root.dark .readtools .inktoggle.on{ background:var(--coral); border-color:var(--coral); color:#fff }
+html[data-device="tablet"] .readtools .inktoggle{ height:38px; padding:0 13px 0 11px; font-size:13.5px; gap:5px }
+html[data-device="tablet"] .readtools .inktoggle svg{ width:17px; height:17px }
+
+/* 쪽 위 필기 캔버스 — 쪽(leaf)을 꽉 채우는 투명 레이어. 꺼져 있으면 터치를 그대로 통과시킨다 */
+.leaf{ isolation:isolate }
+.leaf > canvas.inkcv{
+  position:absolute; inset:0; width:100%; height:100%; display:block; border-radius:4px;
+  pointer-events:none; z-index:2; mix-blend-mode:multiply; touch-action:auto
+}
+html.ink-draw .leaf > canvas.inkcv{ pointer-events:auto; touch-action:none; cursor:crosshair }
+html.ink-draw.ink-eraser .leaf > canvas.inkcv{ cursor:cell }
+html.ink-draw .sheet, html.ink-draw .leaf{ -webkit-user-select:none; user-select:none }
+
+/* 플로팅 도구 바 — .pagecol 안(교재 아래쪽 가장자리)에 뜬다. 높이를 차지하지 않는다 */
+.inkbar{
+  position:absolute; left:50%; bottom:8px; transform:translateX(-50%); z-index:26;
+  display:flex; align-items:center; gap:1px; height:44px; max-width:calc(100% - 20px);
+  padding:0 8px; border:1px solid var(--line); border-radius:14px;
+  background:color-mix(in srgb, var(--card) 94%, transparent);
+  box-shadow:0 8px 26px -10px rgba(40,25,20,.38), 0 1px 2px rgba(40,25,20,.08);
+  -webkit-backdrop-filter:saturate(180%) blur(14px); backdrop-filter:saturate(180%) blur(14px);
+  overflow-x:auto; overflow-y:hidden; scrollbar-width:none; -webkit-overflow-scrolling:touch
+}
+.inkbar::-webkit-scrollbar{ display:none }
+.inkbar[hidden]{ display:none !important }
+:root.dark .inkbar{ box-shadow:0 8px 26px -10px rgba(0,0,0,.7), 0 1px 2px rgba(0,0,0,.4) }
+.inkbar .ink-t{
+  flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center; gap:4px;
+  height:32px; min-width:32px; padding:0 7px; border:0; border-radius:9px; background:transparent;
+  color:var(--ink2); font-size:12px; font-weight:800; line-height:1; white-space:nowrap; cursor:pointer
+}
+.inkbar .ink-t svg{ width:16px; height:16px; flex:0 0 auto }
+.inkbar .ink-t:hover{ background:var(--line2); color:var(--ink) }
+.inkbar .ink-t.on{ background:var(--ink); color:var(--card) }
+:root.dark .inkbar .ink-t.on{ background:var(--coral); color:#fff }
+.inkbar .ink-t:disabled{ opacity:.32; cursor:default; background:transparent; color:var(--ink2) }
+.inkbar .ink-sep{ flex:0 0 auto; width:1px; height:22px; margin:0 4px; background:var(--line) }
+.inkbar .ink-grp{ flex:0 0 auto; display:inline-flex; align-items:center; gap:3px; padding:0 2px }
+.inkbar .ink-ico{ width:15px; height:15px; color:var(--mut); flex:0 0 auto; margin-right:1px }
+.inkbar .ink-sw{
+  flex:0 0 auto; border:2px solid var(--card); background:var(--c); cursor:pointer; padding:0;
+  box-shadow:0 0 0 1.5px var(--line); transition:transform .08s, box-shadow .08s
+}
+.inkbar .ink-sw.hl{ width:24px; height:14px; border-radius:5px }
+.inkbar .ink-sw.pen{ width:20px; height:20px; border-radius:50% }
+.inkbar .ink-sw:hover{ transform:scale(1.08) }
+.inkbar .ink-sw.on{ box-shadow:0 0 0 2px var(--ink) }
+:root.dark .inkbar .ink-sw.on{ box-shadow:0 0 0 2px #fff }
+.inkbar .ink-thick b{ font-size:11.5px; color:var(--coral2); font-weight:900; margin-left:1px }
+:root.dark .inkbar .ink-thick b{ color:#F0A9A2 }
+.inkbar .ink-clear.arm{ background:var(--coral); color:#fff; padding:0 10px }
+.inkbar .ink-clear.arm:hover{ background:var(--coral2); color:#fff }
+
+@media (max-width:640px){
+  .inkbar{ bottom:6px; height:42px }
+}

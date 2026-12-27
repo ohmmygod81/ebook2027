@@ -816,6 +816,7 @@ async function paintSpread() {
     }
   }
   if (tok !== drawToken) return;
+  if (window.EbookInk) EbookInk.sync();     /* 이론 PDF 필기 레이어: 쪽 크기가 바뀌면 캔버스·획을 다시 맞춘다 */
   /* 다음·이전 펼침을 미리 그려 두면 넘김이 빠르다 */
   const ahead = pages.map(p => p + cols).concat(pages.map(p => p - cols));
   setTimeout(() => {
@@ -946,6 +947,7 @@ function afterRender() {
   else { bar.textContent = '전기기사 필기 치트키'; if (bp) bp.hidden = true; }
   syncYtToc();                       /* 유튜브 칸이 열려 있으면 영상 밑에 목차를 그린다 */
   if (window.ebookYtSync) window.ebookYtSync(false);   /* 과목·챕터에 맞는 강의로 자동 연동 */
+  if (window.EbookInk) EbookInk.sync();                /* 이론 PDF 필기 레이어(표시·쪽 맞춤 갱신) */
   bindCommon();
   if (S.view === 'read' || S.view === 'readq') requestAnimationFrame(scrollTocHere);
   if (window.CBT) CBT.after();          /* 과년도 회차 풀이는 그릴 때 목록을 채운다 */
