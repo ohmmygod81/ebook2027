@@ -46,6 +46,7 @@
   let wipeGen = 0;
   let seq = 0;
   let clearArmUntil = 0;
+  let clearArmPage = 0;            /* 2단계 확인 중 지우기로 예약된 쪽(그 쪽만 지운다) */
   let clearArmTimer = null;
   let pollTimer = null;
   const cache = new Map();         /* pageNum -> 쪽 상태 (메모리에만) */
@@ -562,6 +563,7 @@
 
   function disarmClear() {
     clearArmUntil = 0;
+    clearArmPage = 0;
     if (clearArmTimer) { clearTimeout(clearArmTimer); clearArmTimer = null; }
     const b = bar && bar.querySelector('#inkClear');
     if (b) {
@@ -571,31 +573,35 @@
     }
   }
 
-  function clearVisible() {
-    const pages = visiblePageNums();
-    for (const page of pages) {
-      const pg = pageState(page);
-      if (!pg.strokes.length) continue;
-      const items = pg.strokes.slice();
-      pushUndo(pg, { type: 'clear', items });
-      const now = Date.now();
-      for (const st of items) pg.del[st.id] = now;
-      pg.strokes = [];
-      redrawLeaf(leafOfPage(page));
-      markDirty(page, 0);
-    }
+  /* 모두 지우기 — 2쪽 보기에서도 지금 선택된 쪽(targetPage) 한 쪽만 지운다 */
+  function clearActivePage() {
+    const page = targetPage();
+    if (!page) return;
+    const pg = pageState(page);
+    if (!pg.strokes.length) { paintBar(); return; }
+    const items = pg.strokes.slice();
+    pushUndo(pg, { type: 'clear', items });
+    const now = Date.now();
+    for (const st of items) pg.del[st.id] = now;
+    pg.strokes = [];
+    redrawLeaf(leafOfPage(page));
+    markDirty(page, 0);
     paintBar();
   }
 
   function onClearClick() {
     const b = bar && bar.querySelector('#inkClear');
     if (!b) return;
-    if (Date.now() < clearArmUntil) { disarmClear(); clearVisible(); return; }
-    /* 실수 방지 2단계 — confirm() 따위는 쓰지 않고 버튼을 한 번 더 누르게 한다 */
+    const page = targetPage();
+    if (!page) return;
+    if (Date.now() < clearArmUntil && clearArmPage === page) { disarmClear(); clearActivePage(); return; }
+    /* 실수 방지 2단계 — 어느 쪽이 지워지는지 버튼에 적고 한 번 더 누르게 한다.
+       그 사이 다른 쪽이 선택되면 지우지 않고 그 쪽 기준으로 다시 확인을 받는다. */
     clearArmUntil = Date.now() + 3500;
+    clearArmPage = page;
     b.classList.add('arm');
     const s = b.querySelector('span');
-    if (s) s.textContent = '한 번 더 누르기';
+    if (s) s.textContent = page + '쪽 지우기?';
     if (clearArmTimer) clearTimeout(clearArmTimer);
     clearArmTimer = setTimeout(disarmClear, 3500);
   }
@@ -631,7 +637,7 @@
       `<button class="ink-t" type="button" data-tool="eraser" title="지우개 — 획을 통째로 지웁니다" aria-pressed="false">${svg(ICO.eraser)}<span>지우개</span></button>` +
       `<span class="ink-sep"></span>` +
       `<button class="ink-t" id="inkUndo" type="button" title="되돌리기 (Ctrl+Z)">${svg(ICO.undo)}<span>되돌리기</span></button>` +
-      `<button class="ink-t ink-clear" id="inkClear" type="button" title="지금 보이는 쪽의 필기를 모두 지웁니다 — 두 번 눌러 확인"><span>모두 지우기</span></button>` +
+      `<button class="ink-t ink-clear" id="inkClear" type="button" title="선택한 한 쪽(마지막으로 그린 쪽)의 필기만 모두 지웁니다 — 두 번 눌러 확인"><span>모두 지우기</span></button>` +
       `<span class="ink-sep"></span>` +
       `<button class="ink-t ink-thick" id="inkThick" type="button" title="굵기 바꾸기 (보통 ↔ 얇게)">${svg(ICO.thick)}<b>보통</b></button>`;
     el.addEventListener('click', e => {
