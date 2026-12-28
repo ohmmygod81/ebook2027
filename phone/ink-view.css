@@ -1,0 +1,15 @@
+/* 2027 전기기사 필기 치트키 · 아이폰 모드 중요표시(읽기 전용) 오버레이 (2026-12-28)
+   PC·아이패드(desk)와 공용 PC에서 그어 둔 형광펜·펜 획(Firebase choi_ebook_ink_v1/{쪽}.json)을
+   아이폰 이론 쪽(#pw > #pgImg) 위에 그대로 그려 보여 준다. 읽기 전용 — 그리기·지우기 도구는 없다.
+   캔버스는 터치를 그대로 통과시켜(pointer-events:none) 스크롤·핀치줌·배율·쪽 넘김을 전혀 막지 않는다. */
+
+.pagewrap{ isolation:isolate }
+.pagewrap > canvas.inkcv-ro{
+  position:absolute; display:block; z-index:2;
+  pointer-events:none !important; touch-action:auto;
+  mix-blend-mode:multiply;
+  border-radius:2px;
+  -webkit-user-select:none; user-select:none;
+  -webkit-touch-callout:none
+}
+.pagewrap > canvas.inkcv-ro[hidden]{ display:none !important }
